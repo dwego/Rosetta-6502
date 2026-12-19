@@ -1,14 +1,19 @@
-#include "instructions/ld/test_ld.h"
-#include "instructions/rt/test_rt.h"
-#include "instructions/st/test_st.h"
+#include "unity.h"
+
+#include "instructions/adc/test_adc.h"
 #include "test_template.h"
 
+/*
+   Rosetta-6502 Test Runner
+
+   This executable registers and runs all enabled test groups.
+*/
 int
 main (void)
 {
   UNITY_BEGIN ();
 
-  test_all_rt ();
+  test_all_adc ();
 
   return UNITY_END ();
 }
