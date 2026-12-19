@@ -24,7 +24,7 @@ void mmio_exit(Word addr, Byte data) {
 }
 
 
-Byte get_key() {
+Byte get_key(void) {
     printf("[MMIO KEYBD] waiting for key...\n");
     int c = getchar();
     printf("[MMIO KEYBD] got '%c' (%02X)\n", c, (unsigned char)c);

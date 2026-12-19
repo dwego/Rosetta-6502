@@ -89,7 +89,7 @@ extern struct timespec start_time;
    clock_init - Initializes timing variables and marks the start time of
    emulation. Should be called once before starting CPU execution.
 */
-void clock_init ();
+void clock_init (void);
 
 /*
    sync_clock - Synchronizes emulation speed to the CPU clock.
@@ -97,14 +97,14 @@ void clock_init ();
    executed and CPU frequency, then sleeps the thread if the emulation is
    running too fast, to maintain real-time timing.
 */
-void sync_clock ();
+void sync_clock (void);
 
 /*
    spend_cycle - Increments cycle count and updates timing accordingly.
    This should be called once per CPU cycle to keep track of timing and help
    sync.
 */
-void spend_cycle ();
+void spend_cycle (void);
 void spend_cycles (Word cycles);
 
 // Reset:
