@@ -58,7 +58,7 @@ EOR_ZP (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Byte ZeroPageAddr = FetchByte (bus, memory, cpu);
   cpu_read (bus, memory, ZeroPageAddr);
-  cpu->A = bus->data;
+  cpu->A ^= bus->data;
   EORSetStatus (cpu);
   spend_cycles (3);
 }
@@ -75,7 +75,7 @@ EOR_ZPX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
   ZeroPageAddr += cpu->X;
   
   cpu_read (bus, memory, ZeroPageAddr);
-  cpu->A = bus->data;
+  cpu->A ^= bus->data;
   EORSetStatus (cpu);
   spend_cycles (4);
 }
@@ -91,7 +91,7 @@ EOR_ABS (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Word Absolute = FetchWord (bus, memory, cpu);
   cpu_read (bus, memory, Absolute);
-  cpu->A = bus->data;
+  cpu->A ^= bus->data;
   EORSetStatus (cpu);
   spend_cycles (4);
 }
@@ -118,7 +118,7 @@ EOR_ABSX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
     }
 
   cpu_read (bus, memory, Absolute);
-  cpu->A = bus->data;
+  cpu->A ^= bus->data;
   EORSetStatus (cpu);
   spend_cycles (4);
 }
@@ -146,7 +146,7 @@ EOR_ABSY (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
     }
 
   cpu_read (bus, memory, Absolute);
-  cpu->A = bus->data;
+  cpu->A ^= bus->data;
   EORSetStatus (cpu);
   spend_cycles (4);
 }

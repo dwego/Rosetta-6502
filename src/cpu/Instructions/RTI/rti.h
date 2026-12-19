@@ -14,6 +14,8 @@ static inline void
 RTI (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   cpu->PS = PopByteFromStack (bus, memory, cpu);
+  cpu->Flag.B = 0;
+  cpu->Flag.Unused = 1;
   cpu->PC = PopWordFromStack (bus, memory, cpu);
 
   spend_cycles (6);

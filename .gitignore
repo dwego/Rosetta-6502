@@ -12,6 +12,8 @@ tests/compile_commands.json
 *.o
 *.cfg
 *.asm
+!examples/**/*.asm
+!examples/**/*.cfg
 
 
 # Binary and object files

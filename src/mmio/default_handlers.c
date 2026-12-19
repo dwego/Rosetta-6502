@@ -60,8 +60,6 @@ void print_char(Word addr, Byte data) {
 
 /* --- Video memory --- */
 
-Byte video_ram[VIDEO_COLS * VIDEO_ROWS];
-
 void vram_write(Word addr, Byte data) {
     Word offset = (Word)(addr - VRAM_BASE);
     if (offset < sizeof video_ram)
@@ -71,4 +69,15 @@ void vram_write(Word addr, Byte data) {
 Byte vram_read(Word addr) {
     Word offset = (Word)(addr - VRAM_BASE);
     return offset < sizeof video_ram ? video_ram[offset] : 0;
+}
+
+void gfx_write(Word addr, Byte data) {
+    Word offset = (Word)(addr - SPRITE_BASE);
+    if (offset < sizeof gfx_ram)
+        gfx_ram[offset] = data;
+}
+
+Byte gfx_read(Word addr) {
+    Word offset = (Word)(addr - SPRITE_BASE);
+    return offset < sizeof gfx_ram ? gfx_ram[offset] : 0;
 }

@@ -4,19 +4,41 @@
 #include "config.h"
 
 /*
-   Text-mode video: a 16x16 grid of ASCII cells mapped at VRAM_BASE,
-   drawn in an SDL2 window. Cell address = VRAM_BASE + y * 16 + x.
+   Graphics hardware and the SDL window that shows it.
+   The register-level description is in docs/hardware.md.
 */
 
+/* Legacy text mode: 16x16 ASCII cells. */
 #define VRAM_BASE 0xD100
 #define VIDEO_COLS 16
 #define VIDEO_ROWS 16
 
+/* Tile mode. */
+#define SPRITE_BASE 0xD200
+#define SPRITE_COUNT 64
+#define TILEMAP_BASE 0xD400
+#define COLORMAP_BASE 0xD800
+#define GFX_END 0xDBFF
+#define MAP_COLS 32
+#define MAP_ROWS 30
+#define CHARSET_BASE 0xC800
+#define CHARSET_SIZE 2048
+
+#define SCREEN_WIDTH 256
+#define SCREEN_HEIGHT 240
+
 extern Byte video_ram[VIDEO_COLS * VIDEO_ROWS];
+extern Byte gfx_ram[GFX_END - SPRITE_BASE + 1];
+
+/* Copy the built-in font into an all-zero charset area. */
+void ppu_install_font (Byte *charset);
+
+/* Draw one frame as SCREEN_WIDTH x SCREEN_HEIGHT ARGB pixels. */
+void ppu_render (const Byte *charset, bool tile_mode, uint32_t *pixels);
 
 bool video_init (void);
 /* Handle window events and redraw. Returns false when the user quits. */
-bool video_update (void);
+bool video_update (const Byte *charset, bool tile_mode);
 void video_shutdown (void);
 
 #endif /* VIDEO_H */

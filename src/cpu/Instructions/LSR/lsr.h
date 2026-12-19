@@ -124,7 +124,7 @@ LSR_ABSX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
   cpu->Flag.C = Value & 0x01;
   cpu->Flag.Z = ((Value >> 1) == 0);
   cpu->Flag.N = 0;
-  spend_cycles (6);
+  spend_cycles (7);
 }
 
 #endif // LSR_H
