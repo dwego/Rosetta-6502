@@ -108,7 +108,7 @@ DEC_ABSX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 
   cpu_write (bus, memory, Absolute, DecrementValue);
   DECSetStatus (DecrementValue, cpu);
-  spend_cycles (6);
+  spend_cycles (7);
 }
 
 #endif // DEC_H

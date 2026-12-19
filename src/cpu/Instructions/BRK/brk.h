@@ -35,7 +35,7 @@ BRK (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 
   PushPCToStack (bus, memory, cpu);
 
-  Byte status_with_B = cpu->PS | 0x10;
+  Byte status_with_B = cpu->PS | 0x30;
 
   PushByteToStack (bus, memory, status_with_B, cpu);
 

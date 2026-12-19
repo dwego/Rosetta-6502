@@ -16,6 +16,7 @@ main (void)
 
   test_all_adc ();
   test_all_regressions ();
+  test_all_cycles ();
 
   return UNITY_END ();
 }
