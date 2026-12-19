@@ -6,32 +6,14 @@
 #include <SDL.h>
 
 #define SCALE 3
-#define SAMPLE_RATE 44100
 
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
 static SDL_AudioDeviceID audio;
-static SDL_atomic_t tone_hz;
-
-/* Square wave generator, runs on SDL's audio thread. */
-static void
-audio_callback (void *userdata, Uint8 *stream, int length)
-{
-  static unsigned phase = 0;
-  Sint16 *samples = (Sint16 *)stream;
-  unsigned frequency = (unsigned)SDL_AtomicGet (&tone_hz);
-  (void)userdata;
-
-  for (int i = 0; i < length / 2; i++)
-    {
-      phase = (phase + frequency) % SAMPLE_RATE;
-      samples[i] = frequency == 0 ? 0 : phase < SAMPLE_RATE / 2 ? 3000 : -3000;
-    }
-}
 
 bool
-video_init (void)
+video_init (const Machine *machine)
 {
   if (SDL_Init (SDL_INIT_VIDEO) != 0)
     {
@@ -39,17 +21,18 @@ video_init (void)
       return false;
     }
 
-  window = SDL_CreateWindow ("Rosetta-6502", SDL_WINDOWPOS_CENTERED,
-                             SDL_WINDOWPOS_CENTERED, SCREEN_WIDTH * SCALE,
-                             SCREEN_HEIGHT * SCALE, SDL_WINDOW_RESIZABLE);
+  window = SDL_CreateWindow (machine->title, SDL_WINDOWPOS_CENTERED,
+                             SDL_WINDOWPOS_CENTERED, machine->display_width * SCALE,
+                             machine->display_height * SCALE, SDL_WINDOW_RESIZABLE);
   if (window != NULL)
     renderer = SDL_CreateRenderer (window, -1, 0);
   if (renderer != NULL)
     {
-      SDL_RenderSetLogicalSize (renderer, SCREEN_WIDTH, SCREEN_HEIGHT);
+      SDL_RenderSetLogicalSize (renderer, machine->display_width,
+                                machine->display_height);
       texture = SDL_CreateTexture (renderer, SDL_PIXELFORMAT_ARGB8888,
-                                   SDL_TEXTUREACCESS_STREAMING, SCREEN_WIDTH,
-                                   SCREEN_HEIGHT);
+                                   SDL_TEXTUREACCESS_STREAMING,
+                                   machine->width, machine->height);
     }
 
   if (texture == NULL)
@@ -60,9 +43,8 @@ video_init (void)
     }
 
   /* Sound is optional: carry on without it. */
-  SDL_AudioSpec want = { .freq = SAMPLE_RATE, .format = AUDIO_S16SYS,
-                         .channels = 1, .samples = 512,
-                         .callback = audio_callback };
+  SDL_AudioSpec want = { .freq = machine->sample_rate, .format = AUDIO_S16SYS,
+                         .channels = 1, .samples = 512 };
   if (SDL_InitSubSystem (SDL_INIT_AUDIO) == 0)
     audio = SDL_OpenAudioDevice (NULL, 0, &want, NULL, 0);
   if (audio != 0)
@@ -100,9 +82,10 @@ read_pad (void)
 }
 
 bool
-video_update (const Byte *charset, bool tile_mode)
+video_update (const Machine *machine)
 {
-  static uint32_t pixels[SCREEN_WIDTH * SCREEN_HEIGHT];
+  static uint32_t pixels[MAX_FRAME_WIDTH * MAX_FRAME_HEIGHT];
+  static int16_t samples[MAX_FRAME_SAMPLES];
   SDL_Event event;
 
   while (SDL_PollEvent (&event))
@@ -127,11 +110,17 @@ video_update (const Byte *charset, bool tile_mode)
         }
     }
 
-  console.pad = read_pad ();
-  SDL_AtomicSet (&tone_hz, (int)console_tone ());
+  machine->set_buttons (read_pad ());
 
-  ppu_render (charset, tile_mode, pixels);
-  SDL_UpdateTexture (texture, NULL, pixels, SCREEN_WIDTH * sizeof pixels[0]);
+  size_t count = machine->audio (samples, MAX_FRAME_SAMPLES);
+  /* Drop sound rather than let it lag behind the picture. */
+  if (audio != 0
+      && SDL_GetQueuedAudioSize (audio) < (Uint32)machine->sample_rate / 4)
+    SDL_QueueAudio (audio, samples, (Uint32)(count * sizeof samples[0]));
+
+  machine->render (pixels);
+  SDL_UpdateTexture (texture, NULL, pixels,
+                     machine->width * (int)sizeof pixels[0]);
   SDL_RenderClear (renderer);
   SDL_RenderCopy (renderer, texture, NULL, NULL);
   SDL_RenderPresent (renderer);
