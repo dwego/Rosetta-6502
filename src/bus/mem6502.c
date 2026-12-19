@@ -53,6 +53,9 @@ initializeMem6502 (MEM6502 *memory)
 
   // Initialize memory with zeros.
   memset (memory->Data, 0, MAX_MEM);
+  memory->read = NULL;
+  memory->write = NULL;
+  memory->context = NULL;
 }
 
 // Frees 65 Kilobytes of RAM.
@@ -93,6 +96,11 @@ void cpu_read(Bus6502 *bus, const MEM6502 *memory, Word addr)
     bus->address = addr;
     bus->rw = true;
 
+    if (memory->read) {
+        bus->data = memory->read(memory->context, addr);
+        return;
+    }
+
     MMIODevice *dev = mmio_find_device(addr);
     if (dev) {
         if (dev->read) {
@@ -127,6 +135,11 @@ void cpu_write(Bus6502 *bus, MEM6502 *memory, Word addr, Byte data)
     bus->address = addr;
     bus->data = data;
     bus->rw = false;
+
+    if (memory->write) {
+        memory->write(memory->context, addr, data);
+        return;
+    }
 
     MMIODevice *dev = mmio_find_device(addr);
 

@@ -164,8 +164,8 @@ EOR_INDX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Byte zp = FetchByte (bus, memory, cpu);
   zp += cpu->X; // apply X offset (wrap-around zero page)
-  Byte lo = memory->Data[zp];
-  Byte hi = memory->Data[(Byte)(zp + 1)];
+  Byte lo = cpu_read_byte (bus, memory, zp);
+  Byte hi = cpu_read_byte (bus, memory, (Byte)(zp + 1));
   Word addr = (hi << 8) | lo;
 
   cpu_read (bus, memory, addr);
@@ -186,8 +186,8 @@ static inline void
 EOR_INDY (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Byte zp = FetchByte (bus, memory, cpu);
-  Byte lo = memory->Data[zp];
-  Byte hi = memory->Data[(Byte)(zp + 1)];
+  Byte lo = cpu_read_byte (bus, memory, zp);
+  Byte hi = cpu_read_byte (bus, memory, (Byte)(zp + 1));
   Word base = (hi << 8) | lo;
   Word addr = base + cpu->Y;
 
