@@ -529,7 +529,7 @@ run_cpu_instruction (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
       SHIFTS / ROTATES
       ──────────────────────────────────*/
     case INS_ASL_ACC:
-      ASL_ACC (bus, memory, cpu);
+      ASL_ACC (cpu);
       break;
     case INS_ASL_ZP:
       ASL_ZP (bus, memory, cpu);

@@ -48,6 +48,7 @@ Other platforms are not officially supported.
 - `clang` or any C11-compatible compiler  
 - `make`  
 - `ncurses` development headers  
+- `SDL2` (`brew install sdl2` or `apt install libsdl2-dev`)  
 - optional: `cc65` (to build custom 6502 firmware)
 
 ### Build
