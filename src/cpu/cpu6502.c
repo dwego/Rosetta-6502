@@ -47,7 +47,7 @@ struct timespec start_time;
 
 // Initialize the monotonic clock to start timing CPU cycles.
 void
-clock_init ()
+clock_init (void)
 {
   clock_gettime (CLOCK_MONOTONIC_RAW, &start_time);
 }
@@ -57,7 +57,7 @@ clock_init ()
 // faster than real time, ensuring accurate timing.
 
 void
-sync_clock ()
+sync_clock (void)
 {
   double expected_time_sec = (double)total_cycles_executed / (CPU_FREQ_HZ);
   struct timespec now;
@@ -99,7 +99,7 @@ sync_clock ()
 // Simulate the consumption of one CPU clock cycle.
 // Increments the total cycles count and synchronizes timing.
 void
-spend_cycle ()
+spend_cycle (void)
 {
   total_cycles_executed++;
   fprintf (log_file,
