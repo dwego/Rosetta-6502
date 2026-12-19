@@ -20,7 +20,8 @@ typedef struct {
 extern MMIODevice mmio_devices[64];
 extern int mmio_device_count;
 
-void mmio_load_config(const char *filename);
+bool mmio_load_config(const char *filename);
+void mmio_load_defaults(void);
 MMIODevice *mmio_find_device(Word addr);
 
 #endif

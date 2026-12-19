@@ -1,6 +1,7 @@
 #include "unity.h"
 
 #include "instructions/adc/test_adc.h"
+#include "instructions/cpu/test_regressions.h"
 #include "test_template.h"
 
 /*
@@ -14,6 +15,7 @@ main (void)
   UNITY_BEGIN ();
 
   test_all_adc ();
+  test_all_regressions ();
 
   return UNITY_END ();
 }

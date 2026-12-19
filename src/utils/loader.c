@@ -39,6 +39,12 @@ load_binary_to_memory(MEM6502 *memory,
         return false;
     }
 
+    if (file_size == 0) {
+        fprintf(stderr, "Binary file is empty: %s\n", filename);
+        fclose(file);
+        return false;
+    }
+
     size_t binary_size = (size_t)file_size;
     size_t available_memory = (size_t)MAX_MEM - (size_t)start_addr;
 

@@ -35,6 +35,29 @@ ADC(CPU6502 *cpu, Byte value)
     Byte accumulator = cpu->A;
     Byte carry_in = cpu->Flag.C;
 
+    if (cpu->Flag.D)
+    {
+        int low = (accumulator & 0x0F) + (value & 0x0F) + carry_in;
+        if (low > 9)
+            low = ((low + 6) & 0x0F) + 0x10;
+
+        int sum = (accumulator & 0xF0) + (value & 0xF0) + low;
+
+        /* NMOS: Z comes from the binary sum, N and V from before the
+           high nibble adjustment. */
+        cpu->Flag.Z = (Byte)(accumulator + value + carry_in) == 0;
+        cpu->Flag.N = (sum & 0x80) != 0;
+        cpu->Flag.V =
+            ((~(accumulator ^ value) & (accumulator ^ sum)) & 0x80) != 0;
+
+        if (sum > 0x9F)
+            sum += 0x60;
+
+        cpu->Flag.C = sum > 0xFF;
+        cpu->A = (Byte)sum;
+        return;
+    }
+
     Word sum = (Word)accumulator + (Word)value + (Word)carry_in;
     Byte result = (Byte)(sum & 0xFF);
 

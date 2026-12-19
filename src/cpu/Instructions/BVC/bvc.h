@@ -22,21 +22,18 @@
 static inline void
 BVC (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
+  SignedByte offset = (SignedByte)FetchByte (bus, memory, cpu);
+
   if (cpu->Flag.V == 0)
     {
-      Byte Sub_Addr = FetchByte (bus, memory, cpu);
       Word old_pc = cpu->PC;
-      cpu->PC += (SignedByte)Sub_Addr;
-
-      
+      cpu->PC += offset;
       spend_cycle ();
 
       if ((old_pc & 0xFF00) != (cpu->PC & 0xFF00))
-        {
-          
-          spend_cycle ();
-        }
+        spend_cycle ();
     }
+
   spend_cycles (2);
 }
 
