@@ -112,8 +112,9 @@ resetCPU(CPU6502 *cpu, MEM6502 *memory)
     cpu->irq_line = false;
     cpu->nmi_pending = false;
 
-    Byte lo = memory->Data[0xFFFC];
-    Byte hi = memory->Data[0xFFFD];
+    Bus6502 bus = { 0 };
+    Byte lo = cpu_read_byte(&bus, memory, 0xFFFC);
+    Byte hi = cpu_read_byte(&bus, memory, 0xFFFD);
 
     cpu->PC = ((Word)hi << 8) | lo;
 }

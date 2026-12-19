@@ -2,6 +2,7 @@
 #define VIDEO_H
 
 #include "config.h"
+#include "machine.h"
 
 /*
    Graphics hardware and the SDL window that shows it.
@@ -36,9 +37,9 @@ void ppu_install_font (Byte *charset);
 /* Draw one frame as SCREEN_WIDTH x SCREEN_HEIGHT ARGB pixels. */
 void ppu_render (const Byte *charset, bool tile_mode, uint32_t *pixels);
 
-bool video_init (void);
-/* Handle window events and redraw. Returns false when the user quits. */
-bool video_update (const Byte *charset, bool tile_mode);
+bool video_init (const Machine *machine);
+/* Feed input and sound and redraw. Returns false when the user quits. */
+bool video_update (const Machine *machine);
 void video_shutdown (void);
 
 #endif /* VIDEO_H */

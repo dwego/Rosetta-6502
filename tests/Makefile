@@ -7,6 +7,7 @@ CPPFLAGS := \
 	-I./include \
 	-I./instructions/adc \
 	-I./instructions/cpu \
+	-I./instructions/atari \
 	-I./instructions/ld \
 	-I./instructions/rt \
 	-I./instructions/st \

@@ -43,6 +43,13 @@ game: $(EXEC)
 	ld65 build/game.o -C examples/02-game/game.cfg -o build/game.bin
 	./$(EXEC) --bin build/game.bin --video
 
+.PHONY: demo2600
+demo2600: $(EXEC)
+	@mkdir -p build
+	ca65 examples/2600/demo.asm -o build/demo2600.o
+	ld65 build/demo2600.o -C examples/2600/atari2600.cfg -o build/demo.a26
+	./$(EXEC) --bin build/demo.a26 --video
+
 .PHONY: test
 test:
 	$(MAKE) -C tests clean

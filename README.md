@@ -41,6 +41,15 @@ Other platforms are not officially supported.
 
 ---
 
+# Machines
+
+| Machine | Run | Reference |
+|---------|-----|-----------|
+| Rosetta console (default) | `./main --bin game.bin --video` | [docs/hardware.md](docs/hardware.md) |
+| Atari 2600 (NTSC) | `./main --bin game.a26 --video` | [docs/atari2600.md](docs/atari2600.md) |
+
+---
+
 # Making games
 
 `make game` builds and runs [examples/02-game](examples/02-game/game.asm), a
