@@ -26,7 +26,7 @@ static inline void
 PLPSetStatus (CPU6502 *cpu)
 {
   cpu->Flag.B = 0;
-  cpu->Flag.Unused = 0;
+  cpu->Flag.Unused = 1;
 }
 
 /*

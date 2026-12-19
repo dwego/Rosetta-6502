@@ -132,3 +132,22 @@ set_irq_vector (MEM6502 *memory, Word target)
 {
   set_vector (memory, IRQ_VECTOR, target);
 }
+
+/* Images up to 8 KiB go to ROM_START; larger ones end at $FFFF. */
+Word
+default_load_address(const char *filename)
+{
+    long size = 0;
+    FILE *file = fopen(filename, "rb");
+
+    if (file != NULL) {
+        if (fseek(file, 0, SEEK_END) == 0)
+            size = ftell(file);
+        fclose(file);
+    }
+
+    if (size > 0x10000 - ROM_START && size <= 0x10000)
+        return (Word)(0x10000 - size);
+
+    return ROM_START;
+}

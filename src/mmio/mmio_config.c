@@ -1,3 +1,4 @@
+#include "console.h"
 #include "mmio.h"
 #include <stdio.h>
 #include <string.h>
@@ -12,6 +13,8 @@ extern Byte get_key(Word addr);
 extern void print_char(Word addr, Byte data);
 extern void vram_write(Word addr, Byte data);
 extern Byte vram_read(Word addr);
+extern void gfx_write(Word addr, Byte data);
+extern Byte gfx_read(Word addr);
 
 extern Byte mmio_read_default(Word addr);
 extern void mmio_write_default(Word addr, Byte data);
@@ -19,12 +22,16 @@ extern void mmio_write_default(Word addr, Byte data);
 static mmio_read_t resolve_read(const char *name) {
     if (strcmp(name, "get_key") == 0) return get_key;
     if (strcmp(name, "vram_read") == 0) return vram_read;
+    if (strcmp(name, "gfx_read") == 0) return gfx_read;
+    if (strcmp(name, "console_read") == 0) return console_read;
     return mmio_read_default;
 }
 
 static mmio_write_t resolve_write(const char *name) {
     if (strcmp(name, "print_char") == 0) return print_char;
     if (strcmp(name, "vram_write") == 0) return vram_write;
+    if (strcmp(name, "gfx_write") == 0) return gfx_write;
+    if (strcmp(name, "console_write") == 0) return console_write;
     if (strcmp(name, "mmio_exit") == 0) return mmio_exit;
     return mmio_write_default;
 }
@@ -103,6 +110,8 @@ void mmio_load_defaults(void) {
     static const MMIODevice defaults[] = {
         { "PRINTCHAR", 0xD000, 0xD000, mmio_read_default, print_char },
         { "KEYBOARD",  0xD001, 0xD001, get_key,           mmio_write_default },
+        { "CONSOLE",   REG_PAD, REG_SOUND_CTRL, console_read, console_write },
+        { "GFX",       0xD200, 0xDBFF, gfx_read,          gfx_write },
         { "EXIT",      0xD0FF, 0xD0FF, mmio_read_default, mmio_exit },
         { "VRAM",      0xD100, 0xD1FF, vram_read,         vram_write },
     };
