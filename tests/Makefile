@@ -1,39 +1,75 @@
-CC = clang
-CFLAGS = -I../include -I./include -I../libs/unity/src -Wall -Wextra -g
+CC ?= cc
 
-SRCS := $(filter-out ../src/main.c, $(shell find ../src ../include -name '*.c'))
+CPPFLAGS := \
+	-I../include \
+	-I../src/utils \
+	-I./include \
+	-I./instructions/adc \
+	-I./instructions/ld \
+	-I./instructions/rt \
+	-I./instructions/st \
+	-I../libs/unity/src
+
+CFLAGS := \
+	-std=c11 \
+	-Wall \
+	-Wextra \
+	-Wpedantic \
+	-g
+
+BUILD_DIR := build
+EXEC := test
 
 UNITY_SRC := ../libs/unity/src/unity.c
+CONFIG_SRC := ../include/config.c
 
-TEST_SRCS := $(shell find . \( -path './instruction_tests*' -prune \) -o -name '*.c' -print)
+CORE_SRCS := $(shell find ../src \
+	-name '*.c' \
+	-not -path '../src/main.c' \
+	-not -path '../src/utils/render_ram.c')
 
-ALL_SRCS := $(SRCS) $(UNITY_SRC) $(TEST_SRCS)
+TEST_SRCS := $(shell find . \
+	-name '*.c' \
+	-not -path './build/*')
 
+CORE_OBJS := $(patsubst ../%.c,$(BUILD_DIR)/core/%.o,$(CORE_SRCS))
+CONFIG_OBJ := $(BUILD_DIR)/core/include/config.o
+UNITY_OBJ := $(BUILD_DIR)/unity/unity.o
+TEST_OBJS := $(patsubst ./%.c,$(BUILD_DIR)/tests/%.o,$(TEST_SRCS))
 
-OBJS := $(ALL_SRCS:../%=%)
-OBJS := $(OBJS:./%=tests/%)
-OBJS := $(OBJS:%=build/%.o)
+OBJS := \
+	$(CORE_OBJS) \
+	$(CONFIG_OBJ) \
+	$(UNITY_OBJ) \
+	$(TEST_OBJS)
 
-EXEC = test
-
+.PHONY: all
 all: $(EXEC)
 
 $(EXEC): $(OBJS)
 	$(CC) $(OBJS) -o $@
 
-build/%.c.o: ../%.c
+$(BUILD_DIR)/core/%.o: ../%.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-build/tests/%.c.o: tests/%.c
+$(CONFIG_OBJ): $(CONFIG_SRC)
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-build/libs/unity/src/%.c.o: ../libs/unity/src/%.c
+$(BUILD_DIR)/unity/unity.o: $(UNITY_SRC)
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
+$(BUILD_DIR)/tests/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+
+.PHONY: run
+run: $(EXEC)
+	./$(EXEC)
+
+.PHONY: clean
 clean:
-	rm -rf build
+	rm -rf $(BUILD_DIR)
 	rm -f $(EXEC)
-
