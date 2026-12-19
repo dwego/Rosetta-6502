@@ -31,8 +31,7 @@
 static inline void
 BRK (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
-  cpu->PC += 2;
-  
+  cpu->PC += 1;
 
   PushPCToStack (bus, memory, cpu);
 
@@ -41,10 +40,11 @@ BRK (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
   PushByteToStack (bus, memory, status_with_B, cpu);
 
   cpu->Flag.I = 1;
-  cpu->PS |= (1 << 2); // Set Interrupt Disable flag in PS
 
-  Byte lo = memory->Data[0xFFFE];
-  Byte hi = memory->Data[0xFFFF];
+  cpu_read (bus, memory, 0xFFFE);
+  Byte lo = bus->data;
+  cpu_read (bus, memory, 0xFFFF);
+  Byte hi = bus->data;
   cpu->PC = (hi << 8) | lo;
   spend_cycles (7);
 }

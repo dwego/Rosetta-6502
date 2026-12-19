@@ -7,7 +7,9 @@ CFLAGS := \
 	-Wextra \
 	-g
 
-LDFLAGS := -lncurses
+CFLAGS += $(shell sdl2-config --cflags)
+
+LDFLAGS := -lncurses $(shell sdl2-config --libs)
 
 SRCS := $(shell find . \
 	-name '*.c' \

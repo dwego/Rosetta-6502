@@ -5,6 +5,7 @@ CPPFLAGS := \
 	-I../src/utils \
 	-I./include \
 	-I./instructions/adc \
+	-I./instructions/cpu \
 	-I./instructions/ld \
 	-I./instructions/rt \
 	-I./instructions/st \
@@ -26,7 +27,8 @@ CONFIG_SRC := ../include/config.c
 CORE_SRCS := $(shell find ../src \
 	-name '*.c' \
 	-not -path '../src/main.c' \
-	-not -path '../src/utils/render_ram.c')
+	-not -path '../src/utils/render_ram.c' \
+	-not -path '../src/video/*')
 
 TEST_SRCS := $(shell find . \
 	-name '*.c' \

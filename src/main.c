@@ -1,87 +1,162 @@
-#include "loader.h"
-#include "memory_map.h"
 #include "config.h"
 #include "cpu_exec.h"
+#include "cpu_interrupts.h"
+#include "loader.h"
 #include "mem6502.h"
-#include "render_ram.h"
+#include "memory_map.h"
 #include "mmio.h"
+#include "render_ram.h"
+#include "video.h"
 
+/* About one 60 Hz frame at CPU_FREQ_HZ. */
+#define CYCLES_PER_SLICE (CPU_FREQ_HZ / 60)
+
+static void
+print_usage (const char *program)
+{
+  fprintf (stderr,
+           "Usage: %s --bin FILE [options]\n"
+           "  -b, --bin FILE    firmware image\n"
+           "  -a, --load ADDR   load address in hex (default E000)\n"
+           "  -m, --mmio FILE   MMIO map (default: built-in map)\n"
+           "  -v, --video       open the video window\n"
+           "  -r, --ram         open the RAM viewer on exit\n",
+           program);
+}
+
+static bool
+parse_address (const char *text, Word *address)
+{
+  if (*text == '$')
+    text++;
+
+  char *end = NULL;
+  unsigned long value = strtoul (text, &end, 16);
+
+  if (end == text || *end != '\0' || value > 0xFFFF)
+    return false;
+
+  *address = (Word)value;
+  return true;
+}
 
 int
 main (int argc, char *argv[])
 {
-
-  char *bin_file = NULL;
+  const char *bin_file = NULL;
+  const char *mmio_file = NULL;
   Word load_addr = ROM_START;
-
-  debug_set_level(DEBUG_OFF);
-  CPU6502 cpu;
-  MEM6502 mem;
-  Bus6502 bus;
-
-  int enable_ram_view = 0;
-  char *mmio_file = NULL;
+  bool ram_view = false;
+  bool video = false;
 
   for (int i = 1; i < argc; i++)
     {
-      if (strcmp (argv[i], "--ram") == 0 || strcmp (argv[i], "-r") == 0)
-        {
-          enable_ram_view = 1;
-        }
-      if ((strcmp(argv[i], "--bin") == 0 || strcmp(argv[i], "-b") == 0) && i + 1 < argc)
-        {
-            bin_file = argv[++i];
-        }
-      if ((strcmp(argv[i], "--mmio") == 0 || strcmp(argv[i], "-m") == 0) && i + 1 < argc)
-        {
-            mmio_file = argv[++i];
-        }
+      const char *arg = argv[i];
+      bool has_value = i + 1 < argc;
 
+      if (strcmp (arg, "--ram") == 0 || strcmp (arg, "-r") == 0)
+        ram_view = true;
+      else if (strcmp (arg, "--video") == 0 || strcmp (arg, "-v") == 0)
+        video = true;
+      else if ((strcmp (arg, "--bin") == 0 || strcmp (arg, "-b") == 0)
+               && has_value)
+        bin_file = argv[++i];
+      else if ((strcmp (arg, "--mmio") == 0 || strcmp (arg, "-m") == 0)
+               && has_value)
+        mmio_file = argv[++i];
+      else if ((strcmp (arg, "--load") == 0 || strcmp (arg, "-a") == 0)
+               && has_value && parse_address (argv[i + 1], &load_addr))
+        i++;
+      else
+        {
+          print_usage (argv[0]);
+          return 1;
+        }
     }
 
-  open_log ("cpu_log.txt");
+  if (bin_file == NULL)
+    {
+      print_usage (argv[0]);
+      return 1;
+    }
+
+  debug_set_level (DEBUG_OFF);
+
+  if (mmio_file == NULL)
+    mmio_load_defaults ();
+  else if (!mmio_load_config (mmio_file))
+    return 1;
+
+  CPU6502 cpu;
+  MEM6502 mem;
+  Bus6502 bus = { 0 };
+  int status = 0;
+
   initializeMem6502 (&mem);
 
-  if (mmio_file) {
-    mmio_load_config(mmio_file);
-  } else {
-      mmio_load_config("./firmware/mmio.cfg");
-  }
-
-
-  printf("Trying to load file: %s\n", bin_file);
-
-    if (!load_binary_to_memory(&mem, bin_file, load_addr)) {
-        printf("FAILED TO LOAD FILE!!!\n");
-        return 1;
+  if (!load_binary_to_memory (&mem, bin_file, load_addr))
+    {
+      freeMem6502 (&mem);
+      return 1;
     }
 
-    printf("Load complete!\n");
+  /* Keep the firmware's own reset vector; only fill it in when missing. */
+  if (mem.Data[RESET_VECTOR] == 0 && mem.Data[RESET_VECTOR + 1] == 0)
+    set_reset_vector (&mem, load_addr);
 
-
-    set_reset_vector(&mem, load_addr);
   resetCPU (&cpu, &mem);
 
-  // init sync clock
-  clock_init ();
-
-  // REMOVE THIS IF YOU DON'T WANT EXIT MMIO
-  while (!mmio_exit_requested && run_cpu_instruction(&bus, &mem, &cpu)) {
-  }
-
-
-  if (enable_ram_view)
+  if (video && !video_init ())
     {
-      render_ram_matrix (mem);
+      freeMem6502 (&mem);
+      return 1;
     }
 
-  goto end;
+  clock_init ();
 
-end:
-  cpu_read(&bus, &mem, 0x42);
+  bool running = true;
+  bool window_open = video;
 
-  freeMem6502(&mem);
+  while (running && !mmio_exit_requested)
+    {
+      QWord slice_end = total_cycles_executed + CYCLES_PER_SLICE;
 
-  close_log();
-  return 0;
+      while (running && !mmio_exit_requested
+             && total_cycles_executed < slice_end)
+        {
+          cpu_handle_pending_interrupt (&bus, &mem, &cpu);
+
+          if (!run_cpu_instruction (&bus, &mem, &cpu))
+            {
+              running = false;
+              status = 1;
+            }
+        }
+
+      if (window_open && !video_update ())
+        {
+          window_open = false;
+          break;
+        }
+
+      sync_clock ();
+    }
+
+  if (video)
+    {
+      /* After a CPU fault keep the screen up until the user closes it. */
+      while (window_open && status != 0 && video_update ())
+        {
+          struct timespec frame = { 0, 16000000 };
+          nanosleep (&frame, NULL);
+        }
+
+      video_shutdown ();
+    }
+
+  if (ram_view)
+    render_ram_matrix (mem);
+
+  freeMem6502 (&mem);
+  return status;
 }
