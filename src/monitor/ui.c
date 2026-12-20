@@ -217,7 +217,7 @@ draw_overview (const Monitor *monitor, const MonitorStatus *status,
     text (pixels, 348, y, TEXT, "%d now, %d max", s->stack_depth,
           s->stack_max);
   else
-    text (pixels, 348, y, DIM, "not set up (no TXS)");
+    text (pixels, 348, y, DIM, "waiting for the first JSR");
   y += 22;
 
   int peak = 0, peak_line = 0;
@@ -288,7 +288,7 @@ draw_cpu (const Monitor *monitor, uint32_t *pixels)
             monitor->target->peek ((Word)address));
     }
   if (depth == 0)
-    text (pixels, 306, y + 14, DIM, s->stack_ready ? "empty" : "not set up");
+    text (pixels, 306, y + 14, DIM, s->stack_ready ? "empty" : "waiting for first JSR");
   y += 14 + 16 * CELL_H + 8;
 
   text (pixels, 14, y, TEXT, "total cycles %llu   halted by WSYNC %llu",
@@ -463,7 +463,8 @@ draw_rom (const Monitor *monitor, int scroll, uint32_t *pixels)
       fill (pixels, 14, y + row * CELL_H, 4, 7, use_color[range->use]);
       text (pixels, 22, y + row * CELL_H, TEXT,
             "%05X-%05X %5u  %-7s %-24.24s %.28s", range->start, range->end - 1,
-            range->end - range->start, names[range->use], range->symbol,
+            range->end - range->start, names[range->use],
+            range->symbol[0] != '\0' ? range->symbol : "(no label)",
             range->file);
     }
   return limit;

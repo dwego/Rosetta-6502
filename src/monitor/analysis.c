@@ -80,6 +80,10 @@ map_rom (Analysis *analysis, const Byte *rom, const Listing *listing)
     {
       const ListingLine *line = &listing->lines[i];
 
+      /* An origin starts something new: the labels before it do not apply. */
+      if (line->kind == LINE_ORG || line->kind == LINE_RORG)
+        symbol[0] = '\0';
+
       /* Local labels (.loop) belong to the previous global one. */
       if (line->label[0] != '\0' && line->label[0] != '.' && !line->uninitialised
           && line->kind != LINE_EQUATE)

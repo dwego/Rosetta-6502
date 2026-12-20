@@ -124,7 +124,11 @@ on_instruction (void *context, Byte opcode, int line, unsigned cycles,
         stats->busy_lines = line + 1;
     }
 
+  /* Start-up code often clears RAM with TXS and PHA. Counting begins at the
+     first JSR after it, when the stack really holds return addresses. */
   if (opcode == OP_TXS)
+    stats->stack_set = true;
+  else if (opcode == OP_JSR && stats->stack_set)
     stats->stack_ready = true;
 
   /* A program may point the stack elsewhere to write video registers with

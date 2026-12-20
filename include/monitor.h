@@ -127,7 +127,8 @@ typedef struct
 
   QWord instructions, cycles, halted_cycles, frames;
 
-  bool stack_ready;  /* the program has set the stack pointer */
+  bool stack_set;    /* the program has run TXS */
+  bool stack_ready;  /* ...and then its first JSR: start-up is over */
   int stack_depth, stack_max;
   bool collided[MONITOR_MAX_RAM];
 

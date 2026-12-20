@@ -256,6 +256,47 @@ test_access_counters_and_stack (void)
   monitor_destroy (monitor);
 }
 
+/* RAM cleared with TXS and PHA at start-up is not a stack bug. */
+static void
+test_stack_clear_idiom (void)
+{
+  static const Byte clear[] = {
+    0x78,             /* F000 SEI */
+    0xA2, 0x00,       /* F001 LDX #0 */
+    0x8A,             /* F003 TXA */
+    0xCA,             /* F004 clear: DEX */
+    0x9A,             /* F005 TXS */
+    0x48,             /* F006 PHA */
+    0xD0, 0xFB,       /* F007 BNE clear */
+    0x20, 0x0F, 0xF0, /* F009 JSR sub */
+    0x4C, 0x09, 0xF0, /* F00C JMP F009 */
+    0x60,             /* F00F sub: RTS */
+  };
+  static Byte rom[ROM_BYTES];
+  Atari2600Options options
+      = { .break_address = -1, .random_memory = false };
+
+  memcpy (rom, clear, sizeof clear);
+  memset (rom + sizeof clear, 0, sizeof rom - sizeof clear);
+  rom[0xFFD] = 0xF0;
+  rom[0xFFF] = 0xF0;
+  write_listing ("");
+  atari2600_configure (&options);
+  TEST_ASSERT_TRUE (atari2600_insert (rom, sizeof rom));
+
+  Monitor *monitor = monitor_create (&monitor_atari2600, LISTING_PATH);
+  TEST_ASSERT_NOT_NULL (monitor);
+  for (int i = 0; i < 3; i++)
+    atari2600_machine.run_frame ();
+
+  TEST_ASSERT_TRUE (monitor->stats.stack_ready);
+  TEST_ASSERT_EQUAL_INT (2, monitor->stats.stack_max);
+  TEST_ASSERT_EQUAL_UINT64 (0, monitor->stats.warning_count);
+
+  monitor_destroy (monitor);
+  remove (LISTING_PATH);
+}
+
 static void
 test_monitor_lifecycle (void)
 {
@@ -329,6 +370,7 @@ test_all_monitor (void)
   RUN_TEST (test_rom_occupancy);
   RUN_TEST (test_ram_overlaps);
   RUN_TEST (test_access_counters_and_stack);
+  RUN_TEST (test_stack_clear_idiom);
   RUN_TEST (test_monitor_lifecycle);
   RUN_TEST (test_same_execution_with_monitor);
 }
