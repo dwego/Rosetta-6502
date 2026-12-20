@@ -4,6 +4,7 @@
 #include "machine.h"
 #include "memory_map.h"
 #include "mmio.h"
+#include "monitor_window.h"
 #include "render_ram.h"
 #include "rosetta.h"
 #include "video.h"
@@ -35,6 +36,8 @@ print_usage (const char *program)
            "  --watch           reload when the file changes\n"
            "  --trace N         print the first N instructions\n"
            "  --break ADDR      pause when PC reaches this address\n"
+           "  --monitor         memory analysis window (needs --video)\n"
+           "  --listing FILE    DASM listing for the monitor's static analysis\n"
            "  window keys: P pause, F frame, G line, B step, T state, R reload\n",
            program);
 }
@@ -134,6 +137,8 @@ main (int argc, char *argv[])
   long max_frames = 0;
   bool ram_view = false;
   bool video = false;
+  bool use_monitor = false;
+  const char *listing_file = NULL;
 
   for (int i = 1; i < argc; i++)
     {
@@ -171,6 +176,10 @@ main (int argc, char *argv[])
       else if ((strcmp (arg, "--shot") == 0 || strcmp (arg, "-p") == 0)
                && has_value)
         shot_file = argv[++i];
+      else if (strcmp (arg, "--monitor") == 0)
+        use_monitor = true;
+      else if (strcmp (arg, "--listing") == 0 && has_value)
+        listing_file = argv[++i];
       else if (strcmp (arg, "--pal") == 0)
         atari.pal = true;
       else if (strcmp (arg, "--full-frame") == 0)
@@ -220,6 +229,17 @@ main (int argc, char *argv[])
       machine_name = dot && strcmp (dot, ".a26") == 0 ? "2600" : "rosetta";
     }
 
+  if (listing_file != NULL && !use_monitor)
+    {
+      fprintf (stderr, "--listing is only used by --monitor\n");
+      return 1;
+    }
+  if (use_monitor && (!video || strcmp (machine_name, "2600") != 0))
+    {
+      fprintf (stderr, "--monitor needs --video and the 2600 machine\n");
+      return 1;
+    }
+
   const Machine *machine = NULL;
   debug_set_level (DEBUG_OFF);
 
@@ -246,6 +266,18 @@ main (int argc, char *argv[])
 
   if (video && !video_init (machine))
     return 1;
+
+  Monitor *monitor = NULL;
+  if (use_monitor)
+    {
+      monitor = monitor_create (&monitor_atari2600, listing_file);
+      if (monitor == NULL || !monitor_window_open (monitor, machine))
+        {
+          monitor_destroy (monitor);
+          video_shutdown ();
+          return 1;
+        }
+    }
 
   int status = 0;
   bool running = true;
@@ -284,8 +316,10 @@ main (int argc, char *argv[])
       while (window_open && !running && video_update (machine))
         wait_for_frame (&due, machine);
 
+      monitor_window_close ();
       video_shutdown ();
     }
+  monitor_destroy (monitor);
 
   if (machine == &rosetta_machine)
     {

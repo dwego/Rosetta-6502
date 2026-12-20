@@ -17,5 +17,7 @@ void cart_snoop_write (Word address, Byte data);
 /* Read without switching banks. */
 Byte cart_peek (Word address);
 int cart_bank (void);
+/* The whole cartridge image. */
+const Byte *cart_image (size_t *size);
 
 #endif /* CART_H */

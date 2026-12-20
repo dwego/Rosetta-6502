@@ -11,6 +11,13 @@ static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
 static SDL_AudioDeviceID audio;
+static const VideoCompanion *companion;
+
+void
+video_set_companion (const VideoCompanion *new_companion)
+{
+  companion = new_companion;
+}
 
 bool
 video_init (const Machine *machine)
@@ -116,6 +123,19 @@ video_update (const Machine *machine)
       if (event.type == SDL_QUIT)
         return false;
 
+      if (companion != NULL)
+        {
+          if (companion->event (&event))
+            continue;
+          /* With two windows, closing one does not send SDL_QUIT. Only this
+             window ends the game: SDL also reports the other one closing
+             after it is gone. */
+          if (event.type == SDL_WINDOWEVENT
+              && event.window.event == SDL_WINDOWEVENT_CLOSE
+              && event.window.windowID == SDL_GetWindowID (window))
+            return false;
+        }
+
       if (event.type == SDL_TEXTINPUT)
         {
           unsigned char key = (unsigned char)event.text.text[0];
@@ -144,6 +164,11 @@ video_update (const Machine *machine)
     }
 
   read_input (machine, &input);
+  if (companion != NULL && companion->has_focus ())
+    {
+      input.pad[0] = input.pad[1] = 0;
+      input.paddle_button = false;
+    }
   machine->set_input (&input);
 
   size_t count = machine->audio (samples, MAX_FRAME_SAMPLES);
@@ -158,6 +183,8 @@ video_update (const Machine *machine)
   SDL_RenderClear (renderer);
   SDL_RenderCopy (renderer, texture, NULL, NULL);
   SDL_RenderPresent (renderer);
+  if (companion != NULL)
+    companion->frame ();
   return true;
 }
 

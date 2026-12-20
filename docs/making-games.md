@@ -124,7 +124,20 @@ The `.a26` extension selects the Atari 2600. A `.bin` needs `--machine 2600`.
 `make atari` reloads the window when the built file changes: keep it open and
 rebuild into `build/atari.a26` from another terminal.
 
-## 5. Finding mistakes
+## 5. Watching memory while you develop
+
+The Atari 2600 has 128 bytes of RAM and 76 cycles per line. The
+[monitor](monitor.md) shows where they go. With DASM, ask for a listing and
+open the monitor:
+
+    dasm main.asm -f3 -ogame.bin -lgame.lst
+    ./main --machine 2600 --bin game.bin --listing game.lst --video --monitor --watch
+
+Keep both windows open: every time you run `dasm` again, the game reloads and
+the monitor reads the new listing. Page 7 shows which scanlines are over their
+76 cycles, page 3 which variables are written, page 4 how much ROM is left.
+
+## 6. Finding mistakes
 
     ./main --bin game.bin --frames 60 --shot frame.ppm   # run and save a picture
 

@@ -14,7 +14,7 @@ This project aims to be both a **faithful emulator** and a **learning tool**, of
 - Extensible MMIO interfaces (software-defined hardware) - **COMING SOON**
 - A complete opcode table with per-instruction folders
 - Cycle-accurate execution and timing helpers
-- A RAM visualizer (ncurses) and execution traces for debugging
+- A RAM visualizer (ncurses), execution traces and, for the Atari 2600, a live [memory monitor](docs/monitor.md)
 - Support for assembling and running real 6502 firmware via `ca65`/`ld65`
 
 Rosetta-6502 is designed to act as a *bridge* (“Rosetta”) between:
@@ -41,24 +41,46 @@ Other platforms are not officially supported.
 
 ---
 
+# Quick start
+
+```bash
+brew install sdl2 cc65            # macOS;  Linux: apt install libsdl2-dev libncurses-dev cc65
+make                              # builds ./main
+make game                         # a small game on the Rosetta console
+make atari                        # the Atari 2600 template, reloads when rebuilt
+make test                         # unit tests
+```
+
+Arrows or WASD move, Z or space is the button, Esc quits.
+
 # Machines
 
 | Machine | Run | Reference |
 |---------|-----|-----------|
 | Rosetta console (default) | `./main --bin game.bin --video` | [docs/hardware.md](docs/hardware.md) |
-| Atari 2600 (NTSC) | `./main --bin game.a26 --video` | [docs/atari2600.md](docs/atari2600.md) |
+| Atari 2600 (NTSC and PAL) | `./main --bin game.a26 --video` | [docs/atari2600.md](docs/atari2600.md) |
 
----
+The Atari 2600 emulation covers all NMOS opcodes (documented
+or not), the TIA drawn per colour clock, the RIOT timer and RAM, and the common
+bank-switching schemes (`2k 4k f8 f6 f4 f8sc f6sc f4sc fa e0 3f`).
 
-# Making games
+# Tools for game developers
 
-Start with [docs/making-games.md](docs/making-games.md): writing, building and
-running a game, for the Rosetta console and the Atari 2600.
+| I want to... | Use | Read |
+|--------------|-----|------|
+| write and run my first game | `make game`, `make atari` | [docs/making-games.md](docs/making-games.md) |
+| rebuild and see the result at once | `--watch` | [docs/atari2600.md](docs/atari2600.md) |
+| see how full the ROM and RAM are, find stray writes, count cycles per line | `--monitor --listing game.lst` | [docs/monitor.md](docs/monitor.md) |
+| pause, step by instruction, line or frame; trace; breakpoints | `P F G B T R`, `--trace`, `--break` | [docs/atari2600.md](docs/atari2600.md) |
+| be warned about things that break on a real console | on by default | [docs/atari2600.md](docs/atari2600.md) |
+| run without a window and save a picture | `--frames N --shot out.ppm` | [docs/making-games.md](docs/making-games.md) |
 
-`make game` builds and runs [examples/02-game](examples/02-game/game.asm), a
-small game to copy as a starting point (needs `cc65` and `SDL2`). Screen,
-sprites, input, sound and timing are described in
-[docs/hardware.md](docs/hardware.md).
+The monitor in one line, for a DASM project:
+
+```bash
+dasm main.asm -f3 -ogame.bin -lgame.lst
+./main --machine 2600 --bin game.bin --listing game.lst --video --monitor --watch
+```
 
 `scripts/functional-test.sh` validates the CPU with Klaus Dormann's 6502
 functional test.
@@ -104,6 +126,11 @@ Firmware is placed at ROM address `$E000`, then executed from the 6502 reset vec
 * [docs/instructions.md](./docs/instructions.md) — detailed notes on all opcodes 
 * [docs/debug.md](./docs/debug.md) — detailed to how debug your firmware
 * [docs/examples.md](./docs/examples.md) - detailed to how execute any example
+* [docs/making-games.md](./docs/making-games.md) — writing, building and running a game
+* [docs/atari2600.md](./docs/atari2600.md) — the Atari 2600: options, controls, debugging, accuracy
+* [docs/monitor.md](./docs/monitor.md) — memory analysis monitor: ROM and RAM use, stack, video registers, cycles per line
+* [docs/hardware.md](./docs/hardware.md) — the Rosetta console: memory map, registers, sound
+* [PROJECT_STYLE.md](./PROJECT_STYLE.md) and [CONTRIBUTING.md](./CONTRIBUTING.md) — how to contribute
 
 ---
 
