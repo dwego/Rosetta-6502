@@ -3,6 +3,7 @@
 #include "instructions/adc/test_adc.h"
 #include "instructions/cpu/test_regressions.h"
 #include "instructions/atari/test_atari2600.h"
+#include "instructions/monitor/test_monitor.h"
 #include "test_template.h"
 
 /*
@@ -19,6 +20,7 @@ main (void)
   test_all_regressions ();
   test_all_cycles ();
   test_all_atari2600 ();
+  test_all_monitor ();
 
   return UNITY_END ();
 }

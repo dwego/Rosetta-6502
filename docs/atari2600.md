@@ -37,6 +37,8 @@ binary, and the window reloads.
 | `--trace N` | print the first N instructions |
 | `--break ADDR` | pause when the program counter gets there (hex) |
 | `--frames N --shot FILE` | run without a window and save the picture |
+| `--monitor` | memory analysis window, needs `--video` ([monitor.md](monitor.md)) |
+| `--listing FILE` | DASM listing (`dasm -l`) for the monitor's static analysis |
 
 ## Debugging
 
@@ -44,6 +46,17 @@ In the window: **P** pause, **F** one frame, **G** one scanline, **B** one
 instruction, **T** print chip state and RAM, **R** reload. While paused the
 frame being drawn is shown over a dimmed previous one, with the beam in white.
 Text goes to the terminal.
+
+## Memory monitor
+
+`--monitor` opens a second window with seven pages: overview, CPU, RAM, ROM,
+TIA, RIOT and timing. It shows how full the ROM is, which RAM bytes are
+touched, the stack depth, the video register writes and the CPU cycles spent
+on each scanline. Add `--listing game.lst` (from `dasm -l`) to name your
+variables and map the ROM. See [monitor.md](monitor.md).
+
+    dasm main.asm -f3 -ogame.bin -lgame.lst
+    ./main --machine 2600 --bin game.bin --listing game.lst --video --monitor --watch
 
 ## Warnings
 
