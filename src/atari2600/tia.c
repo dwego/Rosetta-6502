@@ -46,6 +46,9 @@ static struct
 static bool pal;
 static Byte screen[TIA_MAX_LINES][TIA_WIDTH];
 static Byte shown[TIA_MAX_LINES][TIA_WIDTH];
+/* The three frames before shown, newest first. */
+static Byte older[3][TIA_MAX_LINES][TIA_WIDTH];
+static bool phosphor;
 static int16_t samples[2 * TIA_MAX_LINES * 2];
 static size_t sample_count;
 
@@ -55,6 +58,7 @@ tia_reset (void)
   memset (&tia, 0, sizeof tia);
   memset (screen, 0, sizeof screen);
   memset (shown, 0, sizeof shown);
+  memset (older, 0, sizeof older);
   sample_count = 0;
   for (int i = 0; i < 2; i++)
     tia.voice[i].poly4 = tia.voice[i].poly5 = tia.voice[i].poly9 = 0x1FF;
@@ -239,6 +243,9 @@ make_sample (void)
 static void
 end_frame (void)
 {
+  memcpy (older[2], older[1], sizeof older[0]);
+  memcpy (older[1], older[0], sizeof older[0]);
+  memcpy (older[0], shown, sizeof older[0]);
   memcpy (shown, screen, sizeof shown);
   memset (screen, 0, sizeof screen);
   tia.frame_lines = tia.line;
@@ -385,7 +392,8 @@ tia_write (Byte reg, Byte data)
         }
       tia.moving = (1u << OBJECTS) - 1;
       tia.hm_count = 0;
-      tia.hm_next = tia.clock + 3;
+      /* The first pulse comes a few clocks after the strobe. */
+      tia.hm_next = tia.clock + 9;
       break;
     case HMCLR:
       memset (&tia.reg[HMP0], 0, OBJECTS);
@@ -508,37 +516,55 @@ tia_describe (char *out, size_t size)
             tia.reg[COLUBK], tia.reg[VBLANK]);
 }
 
-/* Approximation of the NTSC palette from hue and luminance. */
+/* The usual emulator rendering of the NTSC colours: 16 hues, 8 levels. A real
+   console's colours vary with the TV. */
+static const uint32_t palette[128] = {
+  0x000000, 0x4A4A4A, 0x6F6F6F, 0x8E8E8E,
+  0xAAAAAA, 0xC0C0C0, 0xD6D6D6, 0xECECEC,
+  0x484800, 0x69690F, 0x86861D, 0xA2A22A,
+  0xBBBB35, 0xD2D240, 0xE8E84A, 0xFCFC54,
+  0x7C2C00, 0x904811, 0xA26221, 0xB47A30,
+  0xC3903D, 0xD2A44A, 0xDFB755, 0xECC860,
+  0x901C00, 0xA33915, 0xB55328, 0xC66C3A,
+  0xD5824A, 0xE39759, 0xF0AA67, 0xFCBC74,
+  0x940000, 0xA71A1A, 0xB83232, 0xC84848,
+  0xD65C5C, 0xE46F6F, 0xF08080, 0xFC9090,
+  0x840064, 0x97197A, 0xA8308F, 0xB846A2,
+  0xC659B3, 0xD46CC3, 0xE07CD2, 0xEC8CE0,
+  0x500084, 0x68199A, 0x7D30AD, 0x9246C0,
+  0xA459D0, 0xB56CE0, 0xC57CEE, 0xD48CFC,
+  0x140090, 0x331AA3, 0x4E32B5, 0x6848C6,
+  0x7F5CD5, 0x956FE3, 0xA980F0, 0xBC90FC,
+  0x000094, 0x181AA7, 0x2D32B8, 0x4248C8,
+  0x545CD6, 0x656FE4, 0x7580F0, 0x8490FC,
+  0x001C88, 0x183B9D, 0x2D57B0, 0x4272C2,
+  0x548AD2, 0x65A0E1, 0x75B5EF, 0x84C8FC,
+  0x003064, 0x185080, 0x2D6D98, 0x4288B0,
+  0x54A0C5, 0x65B7D9, 0x75CCEB, 0x84E0FC,
+  0x004030, 0x18624E, 0x2D8169, 0x429E82,
+  0x54B899, 0x65D1AE, 0x75E7C2, 0x84FCD4,
+  0x004400, 0x1A661A, 0x328432, 0x48A048,
+  0x5CBA5C, 0x6FD26F, 0x80E880, 0x90FC90,
+  0x143C00, 0x355F18, 0x527E2D, 0x6E9C42,
+  0x87B754, 0x9ED065, 0xB4E775, 0xC8FC84,
+  0x303800, 0x505916, 0x6D762B, 0x88923E,
+  0xA0AB4F, 0xB7C25F, 0xCCD86E, 0xE0EC7C,
+  0x482C00, 0x694D14, 0x866A26, 0xA28638,
+  0xBB9F47, 0xD2B656, 0xE8CC63, 0xFCE070,
+};
+
 static uint32_t
 ntsc_color (int index)
 {
-  /* Unit vectors (U, V) x1000 for hues 1-15. */
-  static const int hue[15][2] = {
-    { -985, 174 }, { -766, 643 }, { -342, 940 }, { 174, 985 }, { 643, 766 },
-    { 940, 342 },  { 996, -87 },  { 819, -574 }, { 423, -906 }, { -87, -996 },
-    { -574, -819 }, { -906, -423 }, { -999, 35 }, { -866, 500 }, { -500, 866 },
-  };
   /* PAL alternates warm and cool hues; 0, 1, 14 and 15 are grey. */
   static const int pal_hue[16] = { 0, 0, 1, 14, 2, 13, 3, 12, 4, 11,
                                    5, 10, 6, 9, 0, 0 };
-  int h = index >> 3;
+  int hue = index >> 3;
+
   if (pal)
-    h = pal_hue[h];
-  int y = 16 + (index & 7) * 32;
-  int u = 0, v = 0;
+    hue = pal_hue[hue];
 
-  if (h > 0)
-    {
-      u = hue[h - 1][0] * 70 / 1000;
-      v = hue[h - 1][1] * 70 / 1000;
-    }
-
-  int r = y + v * 114 / 100;
-  int g = y - u * 39 / 100 - v * 58 / 100;
-  int b = y + u * 203 / 100;
-
-#define CLAMP(c) ((uint32_t)((c) < 0 ? 0 : (c) > 255 ? 255 : (c)))
-  return 0xFF000000u | CLAMP (r) << 16 | CLAMP (g) << 8 | CLAMP (b);
+  return 0xFF000000u | palette[hue * 8 + (index & 7)];
 }
 
 static uint32_t
@@ -548,11 +574,28 @@ pixel_color (Byte color)
 }
 
 void
+tia_set_phosphor (bool enabled)
+{
+  phosphor = enabled;
+}
+
+void
 tia_render_lines (uint32_t *pixels, int first, int count)
 {
   for (int y = 0; y < count; y++)
     for (int x = 0; x < TIA_WIDTH; x++)
-      pixels[y * TIA_WIDTH + x] = pixel_color (shown[first + y][x]);
+      {
+        int line = first + y;
+        Byte now = shown[line][x], last = older[0][line][x];
+        uint32_t color = pixel_color (now);
+        /* Keep the afterglow only where a pixel alternates with black, as in
+           flickering sprites and interlaced logos. Blending more than that
+           smears scrolling patterns. */
+        if (phosphor && (color & 0xFFFFFF) == 0 && now != last
+            && now == older[1][line][x] && last == older[2][line][x])
+          color = pixel_color (last);
+        pixels[y * TIA_WIDTH + x] = color;
+      }
 }
 
 /* For the debugger: the frame being drawn over a dimmed previous one. */
