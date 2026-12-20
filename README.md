@@ -52,6 +52,9 @@ Other platforms are not officially supported.
 
 # Making games
 
+Start with [docs/making-games.md](docs/making-games.md): writing, building and
+running a game, for the Rosetta console and the Atari 2600.
+
 `make game` builds and runs [examples/02-game](examples/02-game/game.asm), a
 small game to copy as a starting point (needs `cc65` and `SDL2`). Screen,
 sprites, input, sound and timing are described in
