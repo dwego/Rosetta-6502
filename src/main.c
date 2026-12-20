@@ -28,6 +28,7 @@ print_usage (const char *program)
            "  --pal             PAL timing and colours\n"
            "  --full-frame      show every scanline\n"
            "  --paddle          mouse as paddle 0\n"
+           "  --no-phosphor     do not blend consecutive frames\n"
            "  --clean-ram       zeroed RAM instead of power-on garbage\n"
            "  --seed N          repeat the same garbage\n"
            "  --no-warnings     hide compatibility warnings\n"
@@ -98,13 +99,25 @@ wait_for_frame (struct timespec *due, const Machine *machine)
   long long wait = (due->tv_sec - now.tv_sec) * 1000000000LL
                    + (due->tv_nsec - now.tv_nsec);
 
-  if (wait > 0)
+  if (wait < -100000000LL)
+    *due = now; /* far behind (window dragged): do not fast-forward */
+
+  /* The system may wake us milliseconds late, which shows as stutter: sleep
+     short of the deadline, then spin up to it. */
+  const long long spin = 4000000;
+  if (wait > spin)
     {
-      struct timespec pause = { wait / 1000000000LL, wait % 1000000000LL };
+      struct timespec pause
+          = { (wait - spin) / 1000000000LL, (wait - spin) % 1000000000LL };
       nanosleep (&pause, NULL);
     }
-  else if (wait < -100000000LL)
-    *due = now; /* far behind (window dragged): do not fast-forward */
+
+  while (wait > 0)
+    {
+      clock_gettime (CLOCK_MONOTONIC, &now);
+      wait = (due->tv_sec - now.tv_sec) * 1000000000LL
+             + (due->tv_nsec - now.tv_nsec);
+    }
 }
 
 int
@@ -114,6 +127,7 @@ main (int argc, char *argv[])
   Atari2600Options atari = { .random_memory = true,
                              .seed = (uint32_t)time (NULL),
                              .warnings = true,
+                             .phosphor = true,
                              .break_address = -1 };
   const char *machine_name = NULL;
   const char *shot_file = NULL;
@@ -161,6 +175,8 @@ main (int argc, char *argv[])
         atari.pal = true;
       else if (strcmp (arg, "--full-frame") == 0)
         atari.full_frame = true;
+      else if (strcmp (arg, "--no-phosphor") == 0)
+        atari.phosphor = false;
       else if (strcmp (arg, "--paddle") == 0)
         atari.paddle = true;
       else if (strcmp (arg, "--clean-ram") == 0)
