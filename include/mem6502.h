@@ -37,6 +37,11 @@ extern const DWord MAX_MEM;
 typedef struct MEM6502
 {
   Byte *Data; // Emulates RAM to allocate 65 Kilobytes for storing data.
+
+  /* A machine with its own memory map sets these. NULL uses the default. */
+  Byte (*read) (void *context, Word address);
+  void (*write) (void *context, Word address, Byte data);
+  void *context;
 } MEM6502;
 
 // Initializes memory to 65 Kilobytes (64 * 1024 Bytes).
@@ -45,7 +50,15 @@ void initializeMem6502 (MEM6502 *memory);
 // Frees 65 Kilobytes of RAM.
 void freeMem6502 (MEM6502 *memory);
 
-void cpu_read (Bus6502 *bus, const MEM6502 *memory, Word address, CPU6502 *cpu);
-void cpu_write (Bus6502 *bus, MEM6502 *memory, Word address, Byte data, CPU6502 *cpu);
+void cpu_read (Bus6502 *bus, const MEM6502 *memory, Word address);
+void cpu_write (Bus6502 *bus, MEM6502 *memory, Word address, Byte data);
+
+/* Read through the bus and return the value. */
+static inline Byte
+cpu_read_byte (Bus6502 *bus, const MEM6502 *memory, Word address)
+{
+  cpu_read (bus, memory, address);
+  return bus->data;
+}
 
 #endif // MEM6502_H

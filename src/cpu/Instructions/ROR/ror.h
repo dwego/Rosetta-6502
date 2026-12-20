@@ -51,6 +51,7 @@ ROR_ACC (CPU6502 *cpu)
   
 
   RORSetStatus (original, result, cpu);
+  spend_cycles (2);
 }
 
 /*
@@ -64,14 +65,15 @@ ROR_ZP (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Byte addr = FetchByte (bus, memory, cpu);
 
-  cpu_read (bus, memory, addr, cpu);
+  cpu_read (bus, memory, addr);
   Byte original = bus->data;
   Byte oldCarry = cpu->Flag.C;
 
   Byte result = (original >> 1) | (oldCarry << 7);
-  cpu_write (bus, memory, addr, result, cpu);
+  cpu_write (bus, memory, addr, result);
 
   RORSetStatus (original, result, cpu);
+  spend_cycles (5);
 }
 
 /*
@@ -86,14 +88,15 @@ ROR_ZPX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
   addr += cpu->X;
   
 
-  cpu_read (bus, memory, addr, cpu);
+  cpu_read (bus, memory, addr);
   Byte original = bus->data;
   Byte oldCarry = cpu->Flag.C;
 
   Byte result = (original >> 1) | (oldCarry << 7);
-  cpu_write (bus, memory, addr, result, cpu);
+  cpu_write (bus, memory, addr, result);
 
   RORSetStatus (original, result, cpu);
+  spend_cycles (6);
 }
 
 /*
@@ -107,14 +110,15 @@ ROR_ABS (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Word addr = FetchWord (bus, memory, cpu);
 
-  cpu_read (bus, memory, addr, cpu);
+  cpu_read (bus, memory, addr);
   Byte original = bus->data;
   Byte oldCarry = cpu->Flag.C;
 
   Byte result = (original >> 1) | (oldCarry << 7);
-  cpu_write (bus, memory, addr, result, cpu);
+  cpu_write (bus, memory, addr, result);
 
   RORSetStatus (original, result, cpu);
+  spend_cycles (6);
 }
 
 /*
@@ -128,14 +132,15 @@ ROR_ABSX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
   Word addr = FetchWord (bus, memory, cpu);
   addr += cpu->X;
 
-  cpu_read (bus, memory, addr, cpu);
+  cpu_read (bus, memory, addr);
   Byte original = bus->data;
   Byte oldCarry = cpu->Flag.C;
 
   Byte result = (original >> 1) | (oldCarry << 7);
-  cpu_write (bus, memory, addr, result, cpu);
+  cpu_write (bus, memory, addr, result);
 
   RORSetStatus (original, result, cpu);
+  spend_cycles (7);
 }
 
 #endif // ROR_H

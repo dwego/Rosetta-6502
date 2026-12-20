@@ -37,23 +37,32 @@
 static inline void
 ASLSetStatus (Byte value, CPU6502 *cpu)
 {
-  cpu->Flag.C = (value & 0x80) ? 1 : 0;
-  cpu->Flag.Z = (cpu->A == 0);
-  cpu->Flag.N = (cpu->A & 0x80) != 0;
+  Byte result = (Byte)(value << 1);
+  cpu->Flag.C = (value & 0x80) != 0;
+  cpu->Flag.Z = (result == 0);
+  cpu->Flag.N = (result & 0x80) != 0;
+}
+
+static inline void
+ASLMemory (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu, Word address)
+{
+  cpu_read (bus, memory, address);
+  Byte value = bus->data;
+  cpu_write (bus, memory, address, (Byte)(value << 1));
+  ASLSetStatus (value, cpu);
 }
 
 /*
    ASL_ACC - Arithmetic Shift Left on the Accumulator.
-   This function fetches a byte from memory, shifts it left by one bit,
-   stores the result in the Accumulator, and sets the status flags.
+   This function shifts the Accumulator left by one bit, and sets the status flags.
 */
 
 static inline void
-ASL_ACC (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
+ASL_ACC (CPU6502 *cpu)
 {
-  Byte value = FetchByte (bus, memory, cpu);
-  cpu->A = value << 1;
-  ASLSetStatus (value, cpu);
+  ASLSetStatus (cpu->A, cpu);
+  cpu->A = (Byte)(cpu->A << 1);
+  spend_cycles (2);
 }
 
 /*
@@ -67,13 +76,7 @@ ASL_ACC (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 static inline void
 ASL_ZP (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
-  Byte zero_page_addr = FetchByte (bus, memory, cpu);
-  cpu_read (bus, memory, zero_page_addr, cpu);
-  Byte value = bus->data;
-
-  cpu->A = value << 1;
-  ;
-  ASLSetStatus (value, cpu);
+  ASLMemory (bus, memory, cpu, (Byte)FetchByte (bus, memory, cpu));
   spend_cycles (5);
 }
 
@@ -87,15 +90,7 @@ ASL_ZP (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 static inline void
 ASL_ZPX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
-  Byte zero_page_addr = FetchByte (bus, memory, cpu);
-  zero_page_addr += cpu->X;
-  
-
-  cpu_read (bus, memory, zero_page_addr, cpu);
-  Byte value = bus->data;
-  cpu->A = value << 1;
-  ;
-  ASLSetStatus (value, cpu);
+  ASLMemory (bus, memory, cpu, (Byte)(FetchByte (bus, memory, cpu) + cpu->X));
   spend_cycles (6);
 }
 
@@ -109,13 +104,7 @@ ASL_ZPX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 static inline void
 ASL_ABS (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
-  Word absolute = FetchWord (bus, memory, cpu);
-  cpu_read (bus, memory, absolute, cpu);
-  Byte value = bus->data;
-
-  cpu->A = value << 1;
-  ;
-  ASLSetStatus (value, cpu);
+  ASLMemory (bus, memory, cpu, FetchWord (bus, memory, cpu));
   spend_cycles (6);
 }
 
@@ -129,15 +118,8 @@ ASL_ABS (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 static inline void
 ASL_ABSX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
-  Word absolute = FetchWord (bus, memory, cpu);
-  absolute += cpu->X;
-
-  cpu_read (bus, memory, absolute, cpu);
-  Byte value = bus->data;
-  cpu->A = value << 1;
-  ;
-  ASLSetStatus (value, cpu);
-  spend_cycles (6);
+  ASLMemory (bus, memory, cpu, (Word)(FetchWord (bus, memory, cpu) + cpu->X));
+  spend_cycles (7);
 }
 
 #endif /* ASL_H */

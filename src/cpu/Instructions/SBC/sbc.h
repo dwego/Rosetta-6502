@@ -5,7 +5,7 @@
 #include "config.h"
 #include "cpu6502.h"
 #include "mem6502.h"
-#include <stdatomic.h>
+#include "../ADC/adc.h"
 
 /*
    This is a header file for the SBC (Subtract with Carry) instruction for MOS
@@ -16,20 +16,33 @@
 */
 
 /*
-   This function sets the Flags for the Status register
-   to represent the result of the SBC instruction.
+   Core subtraction shared by every addressing mode.
 */
 
 static inline void
-SBCSetStatus (CPU6502 *cpu, Byte before, Byte value, Byte result)
+SBC (CPU6502 *cpu, Byte value)
 {
-  cpu->Flag.C
-      = (result
-         <= before); // Carry is set if no borrow occurred (result <= before)
-  cpu->Flag.Z = (result == 0);
-  cpu->Flag.N = (result & 0x80) != 0;
-  // Overflow is set if the sign bit of result is incorrect for subtraction
-  cpu->Flag.V = ((before ^ result) & (before ^ value) & 0x80) != 0;
+  Byte accumulator = cpu->A;
+  Byte carry_in = cpu->Flag.C;
+  Byte decimal = cpu->Flag.D;
+
+  /* Flags are the same in both modes: binary A + ~value + C. */
+  cpu->Flag.D = 0;
+  ADC (cpu, (Byte)~value);
+  cpu->Flag.D = decimal;
+
+  if (decimal)
+    {
+      int low = (accumulator & 0x0F) - (value & 0x0F) + carry_in - 1;
+      if (low < 0)
+        low = ((low - 6) & 0x0F) - 0x10;
+
+      int result = (accumulator & 0xF0) - (value & 0xF0) + low;
+      if (result < 0)
+        result -= 0x60;
+
+      cpu->A = (Byte)result;
+    }
 }
 
 /*
@@ -42,13 +55,7 @@ static inline void
 SBC_IM (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Byte Value = FetchByte (bus, memory, cpu);
-  Byte Before = cpu->A;
-
-  // Perform subtraction via ADC with complemented value
-  Byte Result = cpu->A + (~Value) + cpu->Flag.C;
-  cpu->A = Result;
-
-  SBCSetStatus (cpu, Before, Value, Result);
+  SBC (cpu, Value);
   spend_cycles (2);
 }
 
@@ -63,14 +70,9 @@ static inline void
 SBC_ZP (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Byte ZeroPageAddr = FetchByte (bus, memory, cpu);
-  cpu_read (bus, memory, ZeroPageAddr, cpu);
+  cpu_read (bus, memory, ZeroPageAddr);
   Byte Value = bus->data;
-  Byte Before = cpu->A;
-
-  Byte Result = cpu->A + (~Value) + cpu->Flag.C;
-  cpu->A = Result;
-
-  SBCSetStatus (cpu, Before, Value, Result);
+  SBC (cpu, Value);
   spend_cycles (3);
 }
 
@@ -87,14 +89,9 @@ SBC_ZPX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
   Byte ZeroPageAddr = FetchByte (bus, memory, cpu);
   ZeroPageAddr += cpu->X;
 
-  cpu_read (bus, memory, ZeroPageAddr, cpu);
+  cpu_read (bus, memory, ZeroPageAddr);
   Byte Value = bus->data;
-  Byte Before = cpu->A;
-
-  Byte Result = cpu->A + (~Value) + cpu->Flag.C;
-  cpu->A = Result;
-
-  SBCSetStatus (cpu, Before, Value, Result);
+  SBC (cpu, Value);
   spend_cycles (4);
 }
 
@@ -110,14 +107,9 @@ SBC_ABS (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Word Absolute = FetchWord (bus, memory, cpu);
 
-  cpu_read (bus, memory, Absolute, cpu);
+  cpu_read (bus, memory, Absolute);
   Byte Value = bus->data;
-  Byte Before = cpu->A;
-
-  Byte Result = cpu->A + (~Value) + cpu->Flag.C;
-  cpu->A = Result;
-
-  SBCSetStatus (cpu, Before, Value, Result);
+  SBC (cpu, Value);
   spend_cycles (4);
 }
 
@@ -141,14 +133,9 @@ SBC_ABSX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
       spend_cycle ();
     }
 
-  cpu_read (bus, memory, Absolute, cpu);
+  cpu_read (bus, memory, NewAddress);
   Byte Value = bus->data;
-  Byte Before = cpu->A;
-
-  Byte Result = cpu->A + (~Value) + cpu->Flag.C;
-  cpu->A = Result;
-
-  SBCSetStatus (cpu, Before, Value, Result);
+  SBC (cpu, Value);
   spend_cycles (4);
 }
 
@@ -172,14 +159,9 @@ SBC_ABSY (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
       spend_cycle ();
     }
 
-  cpu_read (bus, memory, NewAddress, cpu);
+  cpu_read (bus, memory, NewAddress);
   Byte Value = bus->data;
-  Byte Before = cpu->A;
-
-  Byte Result = cpu->A + (~Value) + cpu->Flag.C;
-  cpu->A = Result;
-
-  SBCSetStatus (cpu, Before, Value, Result);
+  SBC (cpu, Value);
   spend_cycles (4);
 }
 
@@ -196,18 +178,13 @@ SBC_INDX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Byte zp = FetchByte (bus, memory, cpu);
   zp += cpu->X; // zero-page wrap
-  Byte lo = memory->Data[zp];
-  Byte hi = memory->Data[(Byte)(zp + 1)];
+  Byte lo = cpu_read_byte (bus, memory, zp);
+  Byte hi = cpu_read_byte (bus, memory, (Byte)(zp + 1));
   Word addr = (hi << 8) | lo;
 
-  cpu_read (bus, memory, addr, cpu);
+  cpu_read (bus, memory, addr);
   Byte Value = bus->data;
-  Byte Before = cpu->A;
-
-  Byte Result = cpu->A + (~Value) + cpu->Flag.C;
-  cpu->A = Result;
-
-  SBCSetStatus (cpu, Before, Value, Result);
+  SBC (cpu, Value);
   spend_cycles (6);
 }
 
@@ -222,8 +199,8 @@ static inline void
 SBC_INDY (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Byte zp = FetchByte (bus, memory, cpu);
-  Byte lo = memory->Data[zp];
-  Byte hi = memory->Data[(Byte)(zp + 1)];
+  Byte lo = cpu_read_byte (bus, memory, zp);
+  Byte hi = cpu_read_byte (bus, memory, (Byte)(zp + 1));
   Word base = (hi << 8) | lo;
   Word addr = base + cpu->Y;
 
@@ -233,14 +210,9 @@ SBC_INDY (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
       spend_cycle ();
     }
 
-  cpu_read (bus, memory, addr, cpu);
+  cpu_read (bus, memory, addr);
   Byte Value = bus->data;
-  Byte Before = cpu->A;
-
-  Byte Result = cpu->A + (~Value) + cpu->Flag.C;
-  cpu->A = Result;
-
-  SBCSetStatus (cpu, Before, Value, Result);
+  SBC (cpu, Value);
   spend_cycles (5);
 }
 

@@ -2,6 +2,7 @@
 #include "config.h"
 #include "mem6502.h"
 #include "cpu6502.h"
+#include "cpu_vectors.h"
 
 /*
    CPU6502 - MOS Technology 6502 CPU Emulator
@@ -46,7 +47,7 @@ struct timespec start_time;
 
 // Initialize the monotonic clock to start timing CPU cycles.
 void
-clock_init ()
+clock_init (void)
 {
   clock_gettime (CLOCK_MONOTONIC_RAW, &start_time);
 }
@@ -56,7 +57,7 @@ clock_init ()
 // faster than real time, ensuring accurate timing.
 
 void
-sync_clock ()
+sync_clock (void)
 {
   double expected_time_sec = (double)total_cycles_executed / (CPU_FREQ_HZ);
   struct timespec now;
@@ -65,46 +66,24 @@ sync_clock ()
   double elapsed_sec = (now.tv_sec - start_time.tv_sec)
                        + (now.tv_nsec - start_time.tv_nsec) / 1e9;
 
-  if (log_file)
-    {
-      fprintf (log_file, "[sync_clock] total_cycles_executed = %llu\n",
-               (unsigned long long)total_cycles_executed);
-      fprintf (log_file, "[sync_clock] expected_time_sec = %f\n",
-               expected_time_sec);
-      fprintf (log_file, "[sync_clock] elapsed_sec = %f\n", elapsed_sec);
-    }
-
   // Wait until the elapsed real time catches up with the emulated CPU cycles.
   while (elapsed_sec < expected_time_sec)
     {
-      // Sleep for 1 microsecond to reduce CPU load while waiting.
-      struct timespec ts = { 0, 1000 };
+      // Sleep in small steps to reduce CPU load while waiting.
+      struct timespec ts = { 0, 100000 };
       nanosleep (&ts, NULL);
       clock_gettime (CLOCK_MONOTONIC_RAW, &now);
       elapsed_sec = (now.tv_sec - start_time.tv_sec)
                     + (now.tv_nsec - start_time.tv_nsec) / 1e9;
-
-      if (log_file)
-        {
-          fprintf (log_file,
-                   "[sync_clock] Waiting... elapsed_sec = %f, "
-                   "expected_time_sec = %f\n",
-                   elapsed_sec, expected_time_sec);
-          fflush (log_file); // flush immediately to log file
-        }
     }
 }
 
 // Simulate the consumption of one CPU clock cycle.
 // Increments the total cycles count and synchronizes timing.
 void
-spend_cycle ()
+spend_cycle (void)
 {
   total_cycles_executed++;
-  fprintf (log_file,
-           "[spend_cycle] total_cycles_executed incremented to %llu\n",
-           (unsigned long long)total_cycles_executed);
-  sync_clock ();
 }
 
 // Simulate the consumption of multiple CPU clock cycles.
@@ -120,17 +99,24 @@ spend_cycles(Word cycles) {
 void
 resetCPU(CPU6502 *cpu, MEM6502 *memory)
 {
-    cpu->A = cpu->X = cpu->Y = 0;
+    cpu->A = 0;
+    cpu->X = 0;
+    cpu->Y = 0;
+
     cpu->SP = 0xFD;
 
-    cpu->Flag.C = cpu->Flag.Z = cpu->Flag.I = cpu->Flag.D =
-    cpu->Flag.B = cpu->Flag.V = cpu->Flag.N = 0;
+    cpu->PS = 0;
+    cpu->Flag.I = 1;
+    cpu->Flag.Unused = 1;
 
-    Byte lo = memory->Data[0xFFFC];
-    Byte hi = memory->Data[0xFFFD];
+    cpu->irq_line = false;
+    cpu->nmi_pending = false;
+
+    Bus6502 bus = { 0 };
+    Byte lo = cpu_read_byte(&bus, memory, 0xFFFC);
+    Byte hi = cpu_read_byte(&bus, memory, 0xFFFD);
+
     cpu->PC = ((Word)hi << 8) | lo;
-    printf("RESET PC = %04X\n", cpu->PC);
-
 }
 
 // Fetch a byte from memory at the current program counter (PC),
@@ -138,7 +124,7 @@ resetCPU(CPU6502 *cpu, MEM6502 *memory)
 Byte 
 FetchByte(Bus6502 *bus, const MEM6502 *memory, CPU6502 *cpu)
 {
-    cpu_read(bus, memory, cpu->PC, cpu);
+    cpu_read(bus, memory, cpu->PC);
     cpu->PC++;
     return bus->data;
 }
@@ -166,7 +152,7 @@ SPToAddress(CPU6502 *cpu)
 void 
 PushByteToStack(Bus6502 *bus, MEM6502 *memory, Word Value, CPU6502 *cpu)
 {
-    cpu_write(bus, memory, SPToAddress(cpu), Value, cpu);
+    cpu_write(bus, memory, SPToAddress(cpu), Value);
     cpu->SP--;
 }
 
@@ -197,11 +183,11 @@ PopWordFromStack(Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
     Byte lo, hi;
 
     cpu->SP++;
-    cpu_read(bus, memory, SPToAddress(cpu), cpu);
+    cpu_read(bus, memory, SPToAddress(cpu));
     lo = bus->data;
 
     cpu->SP++;
-    cpu_read(bus, memory, SPToAddress(cpu), cpu);
+    cpu_read(bus, memory, SPToAddress(cpu));
     hi = bus->data;
 
     return (hi << 8) | lo;
@@ -213,6 +199,6 @@ Byte
 PopByteFromStack(Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
     cpu->SP++;
-    cpu_read(bus, memory, SPToAddress(cpu), cpu);
+    cpu_read(bus, memory, SPToAddress(cpu));
     return bus->data;
 }

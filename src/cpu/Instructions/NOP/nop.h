@@ -19,7 +19,7 @@
 */
 
 static inline void
-NOP ()
+NOP (void)
 {
         // Decrease the cycle count by one
   spend_cycles (2); // Simulate 2 CPU cycles typically used by NOP

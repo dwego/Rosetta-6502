@@ -41,6 +41,27 @@ Other platforms are not officially supported.
 
 ---
 
+# Machines
+
+| Machine | Run | Reference |
+|---------|-----|-----------|
+| Rosetta console (default) | `./main --bin game.bin --video` | [docs/hardware.md](docs/hardware.md) |
+| Atari 2600 (NTSC) | `./main --bin game.a26 --video` | [docs/atari2600.md](docs/atari2600.md) |
+
+---
+
+# Making games
+
+`make game` builds and runs [examples/02-game](examples/02-game/game.asm), a
+small game to copy as a starting point (needs `cc65` and `SDL2`). Screen,
+sprites, input, sound and timing are described in
+[docs/hardware.md](docs/hardware.md).
+
+`scripts/functional-test.sh` validates the CPU with Klaus Dormann's 6502
+functional test.
+
+---
+
 # Building Rosetta-6502
 
 ### Prerequisites
@@ -48,6 +69,7 @@ Other platforms are not officially supported.
 - `clang` or any C11-compatible compiler  
 - `make`  
 - `ncurses` development headers  
+- `SDL2` (`brew install sdl2` or `apt install libsdl2-dev`)  
 - optional: `cc65` (to build custom 6502 firmware)
 
 ### Build

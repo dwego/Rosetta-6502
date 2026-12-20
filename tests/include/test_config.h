@@ -1,13 +1,22 @@
 #ifndef TEST_CONFIG_H
 #define TEST_CONFIG_H
 
-#include "../../libs/unity/src/unity.h"
+#include "unity.h"
+
+#include "bus.h"
+#include "cpu6502.h"
 #include "cpu_exec.h"
+#include "mem6502.h"
 
 extern CPU6502 cpu;
 extern Bus6502 bus;
 extern MEM6502 mem;
 
-void load_and_run (const Byte *prog, size_t len, Word expected_cycles);
+/*
+   load_and_run - Load and execute a small program used by instruction tests.
+*/
+void load_and_run (const Byte *program,
+                   size_t length,
+                   Word expected_cycles);
 
-#endif
+#endif /* TEST_CONFIG_H */

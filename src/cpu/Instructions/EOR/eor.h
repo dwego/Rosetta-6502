@@ -57,8 +57,8 @@ static inline void
 EOR_ZP (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Byte ZeroPageAddr = FetchByte (bus, memory, cpu);
-  cpu_read (bus, memory, ZeroPageAddr, cpu);
-  cpu->A = bus->data;
+  cpu_read (bus, memory, ZeroPageAddr);
+  cpu->A ^= bus->data;
   EORSetStatus (cpu);
   spend_cycles (3);
 }
@@ -74,8 +74,8 @@ EOR_ZPX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
   Byte ZeroPageAddr = FetchByte (bus, memory, cpu);
   ZeroPageAddr += cpu->X;
   
-  cpu_read (bus, memory, ZeroPageAddr, cpu);
-  cpu->A = bus->data;
+  cpu_read (bus, memory, ZeroPageAddr);
+  cpu->A ^= bus->data;
   EORSetStatus (cpu);
   spend_cycles (4);
 }
@@ -90,8 +90,8 @@ static inline void
 EOR_ABS (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Word Absolute = FetchWord (bus, memory, cpu);
-  cpu_read (bus, memory, Absolute, cpu);
-  cpu->A = bus->data;
+  cpu_read (bus, memory, Absolute);
+  cpu->A ^= bus->data;
   EORSetStatus (cpu);
   spend_cycles (4);
 }
@@ -117,8 +117,8 @@ EOR_ABSX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
       spend_cycle ();
     }
 
-  cpu_read (bus, memory, Absolute, cpu);
-  cpu->A = bus->data;
+  cpu_read (bus, memory, Absolute);
+  cpu->A ^= bus->data;
   EORSetStatus (cpu);
   spend_cycles (4);
 }
@@ -145,8 +145,8 @@ EOR_ABSY (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
       spend_cycle ();
     }
 
-  cpu_read (bus, memory, Absolute, cpu);
-  cpu->A = bus->data;
+  cpu_read (bus, memory, Absolute);
+  cpu->A ^= bus->data;
   EORSetStatus (cpu);
   spend_cycles (4);
 }
@@ -164,11 +164,11 @@ EOR_INDX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Byte zp = FetchByte (bus, memory, cpu);
   zp += cpu->X; // apply X offset (wrap-around zero page)
-  Byte lo = memory->Data[zp];
-  Byte hi = memory->Data[(Byte)(zp + 1)];
+  Byte lo = cpu_read_byte (bus, memory, zp);
+  Byte hi = cpu_read_byte (bus, memory, (Byte)(zp + 1));
   Word addr = (hi << 8) | lo;
 
-  cpu_read (bus, memory, addr, cpu);
+  cpu_read (bus, memory, addr);
   cpu->A ^= bus->data;
   EORSetStatus (cpu);
   spend_cycles (6);
@@ -186,8 +186,8 @@ static inline void
 EOR_INDY (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Byte zp = FetchByte (bus, memory, cpu);
-  Byte lo = memory->Data[zp];
-  Byte hi = memory->Data[(Byte)(zp + 1)];
+  Byte lo = cpu_read_byte (bus, memory, zp);
+  Byte hi = cpu_read_byte (bus, memory, (Byte)(zp + 1));
   Word base = (hi << 8) | lo;
   Word addr = base + cpu->Y;
 
@@ -197,7 +197,7 @@ EOR_INDY (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
       spend_cycle ();
     }
 
-  cpu_read (bus, memory, addr, cpu);
+  cpu_read (bus, memory, addr);
   cpu->A ^= bus->data;
   EORSetStatus (cpu);
   spend_cycles (5);

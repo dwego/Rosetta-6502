@@ -57,7 +57,7 @@ static inline void
 LDA_ZP (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Byte ZeroPageAddr = FetchByte (bus, memory, cpu);
-  cpu_read (bus, memory, ZeroPageAddr, cpu);
+  cpu_read (bus, memory, ZeroPageAddr);
   cpu->A = bus->data;
   LDASetStatus (cpu);
   spend_cycles (3);
@@ -76,7 +76,7 @@ LDA_ZPX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
   Byte ZeroPageAddr = FetchByte (bus, memory, cpu);
   ZeroPageAddr += cpu->X;
   
-  cpu_read (bus, memory, ZeroPageAddr, cpu);
+  cpu_read (bus, memory, ZeroPageAddr);
   cpu->A = bus->data;
   LDASetStatus (cpu);
   spend_cycles (4);
@@ -93,7 +93,7 @@ static inline void
 LDA_ABS (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Word Absolute = FetchWord (bus, memory, cpu);
-  cpu_read (bus, memory, Absolute, cpu);
+  cpu_read (bus, memory, Absolute);
   cpu->A = bus->data;
   LDASetStatus (cpu);
   spend_cycles (4);
@@ -119,7 +119,7 @@ LDA_ABSX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
       spend_cycle ();
     }
 
-  cpu_read (bus, memory, Absolute, cpu);
+  cpu_read (bus, memory, Absolute);
   cpu->A = bus->data;
   LDASetStatus (cpu);
   spend_cycles (4);
@@ -148,7 +148,7 @@ LDA_ABSY (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
       spend_cycle ();
     }
 
-  cpu_read (bus, memory, Absolute, cpu);
+  cpu_read (bus, memory, Absolute);
   cpu->A = bus->data;
   LDASetStatus (cpu);
   spend_cycles (4);
@@ -168,11 +168,11 @@ LDA_INDX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Byte zp = FetchByte (bus, memory, cpu);
   zp += cpu->X;  // add X offset (wraps within zero page)
-  Byte lo = memory->Data[zp];
-  Byte hi = memory->Data[(Byte)(zp + 1)];
+  Byte lo = cpu_read_byte (bus, memory, zp);
+  Byte hi = cpu_read_byte (bus, memory, (Byte)(zp + 1));
   Word addr = (hi << 8) | lo;
 
-  cpu_read (bus, memory, addr, cpu);
+  cpu_read (bus, memory, addr);
   cpu->A = bus->data;
   LDASetStatus (cpu);
   spend_cycles (6);
@@ -190,8 +190,8 @@ static inline void
 LDA_INDY (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
   Byte zp = FetchByte (bus, memory, cpu);
-  Byte lo = memory->Data[zp];
-  Byte hi = memory->Data[(Byte)(zp + 1)];
+  Byte lo = cpu_read_byte (bus, memory, zp);
+  Byte hi = cpu_read_byte (bus, memory, (Byte)(zp + 1));
   Word base = (hi << 8) | lo;
   Word addr = base + cpu->Y;
 
@@ -201,7 +201,7 @@ LDA_INDY (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
       spend_cycle ();
     }
 
-  cpu_read (bus, memory, addr, cpu);
+  cpu_read (bus, memory, addr);
   cpu->A = bus->data;
   LDASetStatus (cpu);
   spend_cycles (5);
