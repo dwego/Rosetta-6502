@@ -37,6 +37,20 @@ void ppu_install_font (Byte *charset);
 /* Draw one frame as SCREEN_WIDTH x SCREEN_HEIGHT ARGB pixels. */
 void ppu_render (const Byte *charset, bool tile_mode, uint32_t *pixels);
 
+/* A second window living beside the game window, such as the monitor. */
+typedef struct
+{
+  /* event: an SDL_Event. True when it belonged to that window. */
+  bool (*event) (const void *event);
+  /* True while it has the keyboard, so typing does not move the joystick. */
+  bool (*has_focus) (void);
+  /* Called once per displayed frame. */
+  void (*frame) (void);
+} VideoCompanion;
+
+/* NULL removes it. */
+void video_set_companion (const VideoCompanion *companion);
+
 bool video_init (const Machine *machine);
 /* Feed input and sound and redraw. Returns false when the user quits. */
 bool video_update (const Machine *machine);

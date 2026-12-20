@@ -158,3 +158,10 @@ cart_bank (void)
 {
   return (int)cart.bank;
 }
+
+const Byte *
+cart_image (size_t *size)
+{
+  *size = cart.size;
+  return cart.rom;
+}

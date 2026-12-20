@@ -113,3 +113,19 @@ riot_io_write (Word address, Byte data, QWord cycle)
     default: riot.ddr_b = data; break;
     }
 }
+
+void
+riot_inspect (QWord cycle, RiotState *state)
+{
+  bool underflow;
+
+  state->timer = timer_value (cycle, &underflow);
+  state->interval = riot.interval;
+  state->underflow = underflow;
+  state->port_a
+      = (riot.input_a & (Byte)~riot.ddr_a) | (riot.output_a & riot.ddr_a);
+  state->port_b
+      = (riot.input_b & (Byte)~riot.ddr_b) | (riot.output_b & riot.ddr_b);
+  state->ddr_a = riot.ddr_a;
+  state->ddr_b = riot.ddr_b;
+}

@@ -16,4 +16,15 @@ void riot_io_write (Word address, Byte data, QWord cycle);
 /* Levels on the input pins: joysticks (port A) and switches (port B). */
 void riot_set_inputs (Byte port_a, Byte port_b);
 
+typedef struct
+{
+  Byte timer;
+  unsigned interval;
+  bool underflow;
+  Byte port_a, port_b, ddr_a, ddr_b;
+} RiotState;
+
+/* The state at a CPU cycle. Unlike a read, changes nothing. */
+void riot_inspect (QWord cycle, RiotState *state);
+
 #endif /* RIOT_H */

@@ -30,7 +30,8 @@ CORE_SRCS := $(shell find ../src \
 	-name '*.c' \
 	-not -path '../src/main.c' \
 	-not -path '../src/utils/render_ram.c' \
-	-not -path '../src/video/video.c')
+	-not -path '../src/video/video.c' \
+	-not -path '../src/monitor/window.c')
 
 TEST_SRCS := $(shell find . \
 	-name '*.c' \

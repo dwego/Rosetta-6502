@@ -39,22 +39,38 @@ static QWord hmove_cycle;
 static bool hmove_seen;
 static Word instruction_pc;
 static bool paused, break_skip, halted;
+static const Observer *observer;
 
 /* ---- Warnings ---- */
 
 static void
 report (const char *format, ...)
 {
-  if (!options.warnings || warnings >= 40)
+  bool print = options.warnings && warnings < 40;
+  bool observed = observer != NULL && observer->warning != NULL;
+
+  if (!print && !observed)
     return;
 
+  char text[160];
   va_list arguments;
   va_start (arguments, format);
-  fprintf (stderr, "warning: frame %llu, line %d, PC $%04X: ",
-           (unsigned long long)frame_number, tia_line (), instruction_pc);
-  vfprintf (stderr, format, arguments);
-  fputc ('\n', stderr);
+  vsnprintf (text, sizeof text, format, arguments);
   va_end (arguments);
+
+  if (observed)
+    {
+      char full[200];
+      snprintf (full, sizeof full, "PC $%04X line %d: %s", instruction_pc,
+                tia_line (), text);
+      observer->warning (observer->context, full);
+    }
+
+  if (!print)
+    return;
+
+  fprintf (stderr, "warning: frame %llu, line %d, PC $%04X: %s\n",
+           (unsigned long long)frame_number, tia_line (), instruction_pc, text);
 
   if (++warnings == 40)
     fprintf (stderr, "warning: further warnings suppressed\n");
@@ -63,10 +79,8 @@ report (const char *format, ...)
 /* ---- Bus ---- */
 
 static Byte
-read_bus (void *context, Word address)
+read_device (Word address)
 {
-  (void)context;
-  address &= 0x1FFF;
 
   if (address & 0x1000)
     return cart_read (address);
@@ -111,10 +125,8 @@ check_motion (Byte reg)
 }
 
 static void
-write_bus (void *context, Word address, Byte data)
+write_device (Word address, Byte data)
 {
-  (void)context;
-  address &= 0x1FFF;
 
   if (address & 0x1000)
     {
@@ -135,6 +147,86 @@ write_bus (void *context, Word address, Byte data)
       ram_written[address & 0x7F] = 1;
       riot_ram_write ((Byte)address, data);
     }
+}
+
+/* Tell the observer which device a 13-bit address selected. */
+static void
+observe_access (Word address, Byte data, bool write)
+{
+  if (observer == NULL || observer->access == NULL)
+    return;
+
+  AccessTarget target = ACCESS_TO_ROM;
+  unsigned index = address & 0x0FFF;
+
+  if (!(address & 0x1000))
+    {
+      if (!(address & 0x0080))
+        {
+          target = ACCESS_TO_REGISTER;
+          index = address & (write ? 0x3F : 0x0F);
+        }
+      else if (address & 0x0200)
+        {
+          target = ACCESS_TO_IO;
+          index = address & 0x1F;
+        }
+      else
+        {
+          target = ACCESS_TO_RAM;
+          index = address & 0x7F;
+        }
+    }
+
+  observer->access (observer->context, target, index, data, write);
+}
+
+static Byte
+read_bus (void *context, Word address)
+{
+  (void)context;
+  address &= 0x1FFF;
+
+  Byte data = read_device (address);
+  observe_access (address, data, false);
+  return data;
+}
+
+static void
+write_bus (void *context, Word address, Byte data)
+{
+  (void)context;
+  address &= 0x1FFF;
+
+  write_device (address, data);
+  observe_access (address, data, true);
+}
+
+/* ---- Inspection ---- */
+
+void
+atari2600_observe (const Observer *new_observer)
+{
+  observer = new_observer;
+}
+
+const CPU6502 *
+atari2600_cpu (void)
+{
+  return &cpu;
+}
+
+void
+atari2600_status (Atari2600Status *status)
+{
+  status->frame = frame_number;
+  status->line = tia_line ();
+  status->column = tia_column ();
+  status->lines = tia_frame_lines ();
+  status->bank = cart_bank ();
+  status->paused = paused;
+  status->halted = halted;
+  status->pal = options.pal;
 }
 
 Byte
@@ -240,6 +332,9 @@ atari2600_insert (const Byte *image, size_t size)
       cpu.SP = (Byte)(state >> 4);
     }
 
+  if (observer != NULL && observer->reset != NULL)
+    observer->reset (observer->context);
+
   return true;
 }
 
@@ -290,6 +385,9 @@ step (void)
       print_instruction ();
     }
 
+  QWord before = total_cycles_executed;
+  int line = tia_line ();
+
   if (!run_cpu_instruction (&bus, &mem, &cpu))
     {
       cpu.PC = instruction_pc;
@@ -297,12 +395,19 @@ step (void)
       return false;
     }
 
+  QWord executed = total_cycles_executed;
+
   /* WSYNC holds the CPU until the next scanline starts. */
   if (tia_take_wsync ())
     total_cycles_executed = (total_cycles_executed + CYCLES_PER_LINE - 1)
                             / CYCLES_PER_LINE * CYCLES_PER_LINE;
 
   tia_run_to (total_cycles_executed * 3);
+
+  if (observer != NULL && observer->instruction != NULL)
+    observer->instruction (observer->context, opcode, line,
+                           (unsigned)(executed - before),
+                           (unsigned)(total_cycles_executed - executed));
   return true;
 }
 
@@ -313,6 +418,8 @@ finish_frame (void)
   int expected = options.pal ? 312 : 262;
 
   frame_number++;
+  if (observer != NULL && observer->frame != NULL)
+    observer->frame (observer->context);
   /* The first frames are still settling. */
   if (frame_number > 3 && lines != expected && lines != last_lines)
     {

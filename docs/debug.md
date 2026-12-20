@@ -1,6 +1,11 @@
 
 # Rosetta-6502 Dynamic Debugging System
 
+> Atari 2600 programs also have pause and stepping keys, `--trace`, `--break`
+> and a live memory window: see [atari2600.md](atari2600.md) and
+> [monitor.md](monitor.md). This page is about the debug levels of the
+> emulator core.
+
 Rosetta-6502 includes a flexible dynamic debugging module designed to make
 instruction tracing, memory inspection, and CPU state visualization easy while
 developing firmware or extending the emulator.
