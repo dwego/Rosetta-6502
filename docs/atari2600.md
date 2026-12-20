@@ -27,6 +27,7 @@ binary, and the window reloads.
 | Option | Effect |
 |--------|--------|
 | `--pal` | 312 lines, 50 Hz, PAL colours |
+| `--no-phosphor` | show each frame alone; default fills in pixels that flicker against black |
 | `--full-frame` | show every scanline, including the blank ones |
 | `--mapper NAME` | `2k 4k f8 f6 f4 f8sc f6sc f4sc fa e0 3f`; default: by size |
 | `--clean-ram` | zeroed RAM; default is garbage, as on the console |

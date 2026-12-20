@@ -129,6 +129,27 @@ test_hmove (void)
     }
 }
 
+/* HMOVE at the end of a line with HMxx = 0 moves 8 pixels left. */
+static void
+test_late_hmove (void)
+{
+  const QWord line = 40 * TIA_LINE_CLOCKS;
+
+  tia_reset ();
+  tia_write (0x06, 0x0E);
+  tia_run_to (line + TIA_HBLANK + 75);
+  tia_write (0x10, 0); /* player at 80 */
+  tia_write (0x1B, 0x80);
+  tia_run_to (line + TIA_LINE_CLOCKS + 73 * 3);
+  tia_write (0x2A, 0);
+  tia_run_to (line + 4 * TIA_LINE_CLOCKS);
+  tia_write (0x00, 2);
+  tia_render (pixels);
+
+  const uint32_t *row = &pixels[(43 - TIA_FIRST_LINE) * TIA_WIDTH];
+  TEST_ASSERT_TRUE (row[72] != 0xFF000000);
+}
+
 static void
 test_cartridge_ram (void)
 {
@@ -153,5 +174,6 @@ test_all_atari2600 (void)
   RUN_TEST (test_collision);
   RUN_TEST (test_playfield_block_latch);
   RUN_TEST (test_hmove);
+  RUN_TEST (test_late_hmove);
   RUN_TEST (test_cartridge_ram);
 }

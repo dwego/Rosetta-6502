@@ -22,6 +22,8 @@ void tia_set_fire (bool player0, bool player1);
 /* position 0 (left) to 255 on paddle 0. */
 void tia_set_paddle (bool connected, Byte position);
 void tia_set_pal (bool enabled);
+/* Blend each frame with the previous one. */
+void tia_set_phosphor (bool enabled);
 /* Scanlines in the last finished frame. */
 int tia_frame_lines (void);
 int tia_line (void);

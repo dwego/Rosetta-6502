@@ -11,6 +11,7 @@ typedef struct
   bool pal;
   bool full_frame;     /* show every scanline */
   bool paddle;
+  bool phosphor;       /* blend flickering frames */
   bool warnings;       /* report things that break on a real console */
   bool watch;          /* reload when the file changes */
   long trace;          /* print this many instructions */

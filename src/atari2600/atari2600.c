@@ -199,6 +199,7 @@ atari2600_configure (const Atari2600Options *new_options)
 {
   options = *new_options;
   tia_set_pal (options.pal);
+  tia_set_phosphor (options.phosphor);
 
   atari2600_machine.sample_rate = options.pal ? 31113 : TIA_SAMPLE_RATE;
   atari2600_machine.height
