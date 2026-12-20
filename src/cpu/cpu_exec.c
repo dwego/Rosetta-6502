@@ -1,5 +1,6 @@
 #include "cpu_exec.h"
 #include "cpu6502.h"
+#include "illegal.h"
 #include <stdio.h>
 
 static AccessType
@@ -609,8 +610,10 @@ run_cpu_instruction (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
       DEFAULT
       ──────────────────────────────────*/
     default:
+      if (run_illegal_instruction (bus, memory, cpu, Ins))
+        break;
       fprintf(stderr,
-              "Illegal or unimplemented opcode %02X at %04X\n",
+              "CPU jammed by opcode %02X at %04X\n",
               Ins,
               cpu->PC - 1);
       return false;

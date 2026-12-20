@@ -55,30 +55,52 @@ video_init (const Machine *machine)
   return true;
 }
 
-static Byte
-read_pad (void)
+static void
+read_input (const Machine *machine, Input *input)
 {
   const Uint8 *keys = SDL_GetKeyboardState (NULL);
-  Byte pad = 0;
+  Byte *pad = &input->pad[0];
+
+  pad[0] = pad[1] = 0;
 
   if (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W])
-    pad |= PAD_UP;
+    pad[0] |= PAD_UP;
   if (keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S])
-    pad |= PAD_DOWN;
+    pad[0] |= PAD_DOWN;
   if (keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A])
-    pad |= PAD_LEFT;
+    pad[0] |= PAD_LEFT;
   if (keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D])
-    pad |= PAD_RIGHT;
+    pad[0] |= PAD_RIGHT;
   if (keys[SDL_SCANCODE_Z] || keys[SDL_SCANCODE_SPACE])
-    pad |= PAD_A;
+    pad[0] |= PAD_A;
   if (keys[SDL_SCANCODE_X])
-    pad |= PAD_B;
+    pad[0] |= PAD_B;
   if (keys[SDL_SCANCODE_RETURN])
-    pad |= PAD_START;
+    pad[0] |= PAD_START;
   if (keys[SDL_SCANCODE_RSHIFT])
-    pad |= PAD_SELECT;
+    pad[0] |= PAD_SELECT;
 
-  return pad;
+  /* Second player. */
+  if (keys[SDL_SCANCODE_I])
+    pad[1] |= PAD_UP;
+  if (keys[SDL_SCANCODE_K])
+    pad[1] |= PAD_DOWN;
+  if (keys[SDL_SCANCODE_J])
+    pad[1] |= PAD_LEFT;
+  if (keys[SDL_SCANCODE_L])
+    pad[1] |= PAD_RIGHT;
+  if (keys[SDL_SCANCODE_U])
+    pad[1] |= PAD_A;
+
+  /* The mouse is the paddle. */
+  int x = 0, width = 1, height = 1;
+  Uint32 buttons = SDL_GetMouseState (&x, NULL);
+  SDL_GetWindowSize (window, &width, &height);
+  int position = x * 255 / (width > 1 ? width - 1 : 1);
+  input->paddle = (Byte)(position < 0 ? 0 : position > 255 ? 255 : position);
+  input->paddle_button = (buttons & SDL_BUTTON (SDL_BUTTON_LEFT)) != 0;
+
+  (void)machine;
 }
 
 bool
@@ -86,6 +108,7 @@ video_update (const Machine *machine)
 {
   static uint32_t pixels[MAX_FRAME_WIDTH * MAX_FRAME_HEIGHT];
   static int16_t samples[MAX_FRAME_SAMPLES];
+  static Input input;
   SDL_Event event;
 
   while (SDL_PollEvent (&event))
@@ -107,10 +130,21 @@ video_update (const Machine *machine)
             keyboard_push ('\n');
           if (event.key.keysym.sym == SDLK_BACKSPACE)
             keyboard_push ('\b');
+
+          /* Console switches and debugger keys. */
+          SDL_Keycode key = event.key.keysym.sym;
+          if (!event.key.repeat && (key == SDLK_1 || key == SDLK_2))
+            input.hard[key - SDLK_1] = !input.hard[key - SDLK_1];
+          if (!event.key.repeat && key == SDLK_3)
+            input.black_white = !input.black_white;
+          if (machine->command != NULL && key < 128
+              && strchr ("pfgbtr", (char)key) != NULL && key != 0)
+            machine->command ((char)key);
         }
     }
 
-  machine->set_buttons (read_pad ());
+  read_input (machine, &input);
+  machine->set_input (&input);
 
   size_t count = machine->audio (samples, MAX_FRAME_SAMPLES);
   /* Drop sound rather than let it lag behind the picture. */

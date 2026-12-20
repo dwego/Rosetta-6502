@@ -18,7 +18,17 @@ void tia_reset (void);
 void tia_run_to (QWord clock);
 void tia_write (Byte reg, Byte data);
 Byte tia_read (Byte reg);
-void tia_set_fire (bool pressed);
+void tia_set_fire (bool player0, bool player1);
+/* position 0 (left) to 255 on paddle 0. */
+void tia_set_paddle (bool connected, Byte position);
+void tia_set_pal (bool enabled);
+/* Scanlines in the last finished frame. */
+int tia_frame_lines (void);
+int tia_line (void);
+int tia_column (void);
+void tia_describe (char *out, size_t size);
+void tia_render_lines (uint32_t *pixels, int first, int count);
+void tia_render_live (uint32_t *pixels, int first, int count);
 /* True once per finished frame. */
 bool tia_take_frame (void);
 /* True once after a write to WSYNC. */

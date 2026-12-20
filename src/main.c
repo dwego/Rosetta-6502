@@ -8,8 +8,6 @@
 #include "rosetta.h"
 #include "video.h"
 
-#define FRAME_NS (1000000000L / 60)
-
 static void
 print_usage (const char *program)
 {
@@ -24,7 +22,19 @@ print_usage (const char *program)
            "  -s, --mhz N       CPU speed in MHz (default 1)\n"
            "  -f, --frames N    run N frames without pacing, then stop\n"
            "  -p, --shot FILE   save the last frame as a PPM image\n"
-           "  -r, --ram         open the RAM viewer on exit\n",
+           "  -r, --ram         open the RAM viewer on exit\n"
+           "Atari 2600:\n"
+           "  --mapper NAME     2k 4k f8 f6 f4 f8sc f6sc f4sc fa e0 3f\n"
+           "  --pal             PAL timing and colours\n"
+           "  --full-frame      show every scanline\n"
+           "  --paddle          mouse as paddle 0\n"
+           "  --clean-ram       zeroed RAM instead of power-on garbage\n"
+           "  --seed N          repeat the same garbage\n"
+           "  --no-warnings     hide compatibility warnings\n"
+           "  --watch           reload when the file changes\n"
+           "  --trace N         print the first N instructions\n"
+           "  --break ADDR      pause when PC reaches this address\n"
+           "  window keys: P pause, F frame, G line, B step, T state, R reload\n",
            program);
 }
 
@@ -71,11 +81,13 @@ save_screenshot (const char *filename, const Machine *machine)
 
 /* Sleep until the next frame is due. */
 static void
-wait_for_frame (struct timespec *due)
+wait_for_frame (struct timespec *due, const Machine *machine)
 {
   struct timespec now;
+  double seconds = machine->frame_seconds != NULL ? machine->frame_seconds ()
+                                                  : 1.0 / 60;
 
-  due->tv_nsec += FRAME_NS;
+  due->tv_nsec += (long)(seconds * 1e9);
   if (due->tv_nsec >= 1000000000L)
     {
       due->tv_nsec -= 1000000000L;
@@ -99,6 +111,10 @@ int
 main (int argc, char *argv[])
 {
   RosettaOptions options = { .load_addr = ROM_START, .mhz = 1.0 };
+  Atari2600Options atari = { .random_memory = true,
+                             .seed = (uint32_t)time (NULL),
+                             .warnings = true,
+                             .break_address = -1 };
   const char *machine_name = NULL;
   const char *shot_file = NULL;
   long max_frames = 0;
@@ -141,6 +157,34 @@ main (int argc, char *argv[])
       else if ((strcmp (arg, "--shot") == 0 || strcmp (arg, "-p") == 0)
                && has_value)
         shot_file = argv[++i];
+      else if (strcmp (arg, "--pal") == 0)
+        atari.pal = true;
+      else if (strcmp (arg, "--full-frame") == 0)
+        atari.full_frame = true;
+      else if (strcmp (arg, "--paddle") == 0)
+        atari.paddle = true;
+      else if (strcmp (arg, "--clean-ram") == 0)
+        atari.random_memory = false;
+      else if (strcmp (arg, "--no-warnings") == 0)
+        atari.warnings = false;
+      else if (strcmp (arg, "--watch") == 0)
+        atari.watch = true;
+      else if (strcmp (arg, "--mapper") == 0 && has_value)
+        atari.mapper = argv[++i];
+      else if (strcmp (arg, "--seed") == 0 && has_value)
+        atari.seed = (uint32_t)strtoul (argv[++i], NULL, 10);
+      else if (strcmp (arg, "--trace") == 0 && has_value)
+        atari.trace = atol (argv[++i]);
+      else if (strcmp (arg, "--break") == 0 && has_value)
+        {
+          Word address;
+          if (!parse_address (argv[++i], &address))
+            {
+              print_usage (argv[0]);
+              return 1;
+            }
+          atari.break_address = address;
+        }
       else
         {
           print_usage (argv[0]);
@@ -165,6 +209,9 @@ main (int argc, char *argv[])
 
   if (strcmp (machine_name, "2600") == 0)
     {
+      atari2600_configure (&atari);
+      if (atari.random_memory)
+        printf ("RAM seed: %u\n", atari.seed);
       if (!atari2600_load (options.bin_file))
         return 1;
       machine = &atari2600_machine;
@@ -206,7 +253,7 @@ main (int argc, char *argv[])
         }
 
       if (max_frames == 0)
-        wait_for_frame (&due);
+        wait_for_frame (&due, machine);
     }
 
   if (shot_file != NULL && !save_screenshot (shot_file, machine))
@@ -219,7 +266,7 @@ main (int argc, char *argv[])
     {
       /* After a CPU fault keep the screen up until the user closes it. */
       while (window_open && !running && video_update (machine))
-        wait_for_frame (&due);
+        wait_for_frame (&due, machine);
 
       video_shutdown ();
     }

@@ -95,9 +95,9 @@ render (uint32_t *pixels)
 }
 
 static void
-set_buttons (Byte buttons)
+set_input (const Input *input)
 {
-  console.pad = buttons;
+  console.pad = input->pad[0];
 }
 
 static size_t
@@ -128,6 +128,6 @@ const Machine rosetta_machine = {
   .sample_rate = SAMPLE_RATE,
   .run_frame = run_frame,
   .render = render,
-  .set_buttons = set_buttons,
+  .set_input = set_input,
   .audio = audio,
 };

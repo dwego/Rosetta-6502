@@ -6,6 +6,8 @@
 /* MOS 6532 RIOT: 128 bytes of RAM, two I/O ports and a timer. */
 
 void riot_reset (void);
+/* Fill the RAM with garbage, as at power-on. */
+void riot_randomize (uint32_t *state);
 Byte riot_ram_read (Byte address);
 void riot_ram_write (Byte address, Byte data);
 /* cycle: CPU cycle of the access. */
