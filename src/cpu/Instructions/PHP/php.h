@@ -19,18 +19,6 @@
 */
 
 /*
-   This function sets the Flags for the Status register
-   to the required state when executing PHP instruction.
-*/
-
-static inline void
-PHPSetStatus (CPU6502 *cpu)
-{
-  cpu->Flag.B = 1;
-  cpu->Flag.Unused = 1;
-}
-
-/*
    PHP - Push Processor Status.
    This function sets the necessary flags and pushes the status register (PS)
    onto the stack, then spends the required CPU cycles.
@@ -39,8 +27,8 @@ PHPSetStatus (CPU6502 *cpu)
 static inline void
 PHP (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 {
-  PHPSetStatus (cpu);
-  PushByteToStack (bus, memory, cpu->PS, cpu);
+  /* B and bit 5 exist only in the copy on the stack. */
+  PushByteToStack (bus, memory, cpu->PS | 0x30, cpu);
   spend_cycles (3);
 }
 

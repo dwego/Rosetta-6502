@@ -3,8 +3,11 @@ CC ?= cc
 CPPFLAGS := \
 	-I../include \
 	-I../src/utils \
+	-I../src/video \
 	-I./include \
 	-I./instructions/adc \
+	-I./instructions/cpu \
+	-I./instructions/atari \
 	-I./instructions/ld \
 	-I./instructions/rt \
 	-I./instructions/st \
@@ -26,7 +29,8 @@ CONFIG_SRC := ../include/config.c
 CORE_SRCS := $(shell find ../src \
 	-name '*.c' \
 	-not -path '../src/main.c' \
-	-not -path '../src/utils/render_ram.c')
+	-not -path '../src/utils/render_ram.c' \
+	-not -path '../src/video/video.c')
 
 TEST_SRCS := $(shell find . \
 	-name '*.c' \
