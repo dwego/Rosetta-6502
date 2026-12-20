@@ -50,6 +50,15 @@ demo2600: $(EXEC)
 	ld65 build/demo2600.o -C examples/2600/atari2600.cfg -o build/demo.a26
 	./$(EXEC) --bin build/demo.a26 --video
 
+GAME ?= examples/2600/template.asm
+
+.PHONY: atari
+atari: $(EXEC)
+	@mkdir -p build
+	ca65 -I examples/2600 $(GAME) -o build/atari.o
+	ld65 build/atari.o -C examples/2600/atari2600.cfg -o build/atari.a26
+	./$(EXEC) --bin build/atari.a26 --video --watch
+
 .PHONY: test
 test:
 	$(MAKE) -C tests clean

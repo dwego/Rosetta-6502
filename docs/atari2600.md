@@ -1,30 +1,71 @@
 # Atari 2600
 
-    ./main --bin game.a26 --video            # .a26 selects the machine
+    make atari                          # build and run the template
+    make atari GAME=games/mine.asm      # your game
+    ./main --bin game.a26 --video       # .a26 selects the machine
     ./main --machine 2600 --bin game.bin --video
-    make demo2600                            # examples/2600/demo.asm
 
-Controls: arrows or WASD (player 0 joystick), Z or space (fire), Enter (game
-reset), right Shift (game select), Esc (quit).
+Start from [examples/2600/template.asm](../examples/2600/template.asm), which
+includes [vcs.inc](../examples/2600/vcs.inc). `make atari` needs `cc65` and
+watches the built file: run it again in another terminal, or rebuild the
+binary, and the window reloads.
 
-## Supported
+## Controls
 
-- 6507 with the 13-bit address bus and its mirrors
-- TIA: playfield, two players, two missiles, ball, NUSIZ copies and sizes,
-  reflection, priority and score modes, vertical delay, HMOVE, collisions,
-  WSYNC, two audio channels
-- RIOT: RAM, joystick and switch ports, interval timer
-- Cartridges: 2K, 4K, 8K (F8), 16K (F6), 32K (F4)
+| Keys | Function |
+|------|----------|
+| arrows or WASD, Z or space | player 0 joystick and fire |
+| I J K L, U | player 1 joystick and fire |
+| Enter, right Shift | game reset, game select |
+| 1, 2 | difficulty switch of player 0, player 1 |
+| 3 | colour / black-and-white switch |
+| mouse (with `--paddle`) | paddle 0 |
+| Esc | quit |
 
-## Not supported yet
+## Options
 
-- Undocumented opcodes: a game that uses one stops with "CPU halted"
-- PAL and SECAM timing and colours
-- Paddles, second joystick, difficulty and colour switches
-- Other bank switching schemes (E0, 3F, Superchip and so on)
+| Option | Effect |
+|--------|--------|
+| `--pal` | 312 lines, 50 Hz, PAL colours |
+| `--full-frame` | show every scanline, including the blank ones |
+| `--mapper NAME` | `2k 4k f8 f6 f4 f8sc f6sc f4sc fa e0 3f`; default: by size |
+| `--clean-ram` | zeroed RAM; default is garbage, as on the console |
+| `--seed N` | repeat the garbage of a previous run (printed at start) |
+| `--no-warnings` | silence the checks below |
+| `--watch` | reload when the file changes |
+| `--trace N` | print the first N instructions |
+| `--break ADDR` | pause when the program counter gets there (hex) |
+| `--frames N --shot FILE` | run without a window and save the picture |
 
-## Accuracy
+## Debugging
 
-Writes reach the TIA on the last cycle of the instruction. Fine details of the
-real chip (delayed playfield and HMOVE quirks, exact audio polynomials, the
-palette) are approximated, so some games will show glitches.
+In the window: **P** pause, **F** one frame, **G** one scanline, **B** one
+instruction, **T** print chip state and RAM, **R** reload. While paused the
+frame being drawn is shown over a dimmed previous one, with the beam in white.
+Text goes to the terminal.
+
+## Warnings
+
+Things that look fine in an emulator and fail on a console:
+
+- a frame that is not 262 lines (312 in PAL)
+- reading RAM that was never written
+- `HMOVE` away from the start of a line
+- changing `HMxx` less than 24 cycles after `HMOVE`
+- writing to ROM
+
+## Accuracy and limits
+
+- All NMOS opcodes run, documented or not; the `JAM` ones stop the CPU as on
+  the real chip. `scripts/opcode-test.sh` checks registers, memory and cycle
+  counts against cases recorded from a 6502.
+- The TIA is modelled per colour clock, but not at transistor level. Very
+  unusual tricks (mid-line `NUSIZ` or `RESPx` abuse, late `HMOVE` variants)
+  may differ. Colours and sound are approximations.
+- Indexed reads that do not cross a page, dummy bus accesses and open-bus
+  values are simplified.
+- Not supported: SECAM, keypads and other controllers, DPC and ARM cartridges,
+  and bank switching schemes not listed above.
+
+Check a finished game on [Stella](https://stella-emu.github.io/) or real
+hardware too.

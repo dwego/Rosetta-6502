@@ -10,6 +10,16 @@ static struct
 } riot;
 
 void
+riot_randomize (uint32_t *state)
+{
+  for (size_t i = 0; i < sizeof riot.ram; i++)
+    {
+      *state = *state * 1103515245 + 12345;
+      riot.ram[i] = (Byte)(*state >> 16);
+    }
+}
+
+void
 riot_reset (void)
 {
   memset (&riot, 0, sizeof riot);

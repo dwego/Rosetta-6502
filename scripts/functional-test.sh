@@ -8,6 +8,7 @@ mkdir -p "$dir"
 [ -f "$dir/test.bin" ] || curl -sSfL -o "$dir/test.bin" "$url"
 "${CC:-cc}" -O2 -I"$root/include" -I"$root/src/utils" \
     "$root/scripts/functional_test.c" "$root/src/cpu/cpu6502.c" \
-    "$root/src/cpu/cpu_exec.c" "$root/src/debug/debug.c" \
+    "$root/src/cpu/cpu_exec.c" \
+    "$root/src/cpu/illegal.c" "$root/src/debug/disasm.c" "$root/src/debug/debug.c" \
     "$root/include/config.c" -o "$dir/run"
 "$dir/run" "$dir/test.bin"

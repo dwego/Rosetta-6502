@@ -153,6 +153,7 @@ picture:
 @over:  lda INTIM
         bne @over
         sta WSYNC
+        sta WSYNC
         jmp frame
 
         .segment "RODATA"
