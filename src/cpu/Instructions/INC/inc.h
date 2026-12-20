@@ -5,7 +5,6 @@
 #include "config.h"
 #include "cpu6502.h"
 #include "mem6502.h"
-#include <complex.h>
 
 /*
    This is a header file for the INC (Increment Memory) instruction for MOS
@@ -80,7 +79,7 @@ INC_ABS (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
   cpu_read (bus, memory, Absolute);
   Byte IncrementedValue = bus->data + 1;
 
-  cpu_write (bus, memory, Absolute, I);
+  cpu_write (bus, memory, Absolute, IncrementedValue);
   INCSetStatus (cpu, IncrementedValue);
   spend_cycles (6);
 }
@@ -101,7 +100,7 @@ INC_ABSX (Bus6502 *bus, MEM6502 *memory, CPU6502 *cpu)
 
   cpu_write (bus, memory, Absolute, IncrementedValue);
   INCSetStatus (cpu, IncrementedValue);
-  spend_cycles (6);
+  spend_cycles (7);
 }
 
 #endif // INC_H

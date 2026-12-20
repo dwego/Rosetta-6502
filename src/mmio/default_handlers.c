@@ -1,4 +1,6 @@
+#include "keyboard.h"
 #include "mmio.h"
+#include "video.h"
 #include <stdio.h>
 
 Byte mmio_read_default(Word addr) {
@@ -23,20 +25,59 @@ void mmio_exit(Word addr, Byte data) {
     fflush(stdout);
 }
 
+/* --- Keyboard --- */
 
-Byte get_key(void) {
-    printf("[MMIO KEYBD] waiting for key...\n");
-    int c = getchar();
-    printf("[MMIO KEYBD] got '%c' (%02X)\n", c, (unsigned char)c);
-    return (Byte)c;
+static Byte key_queue[32];
+static unsigned key_head = 0;
+static unsigned key_tail = 0;
+static bool use_queue = false;
+
+void keyboard_use_queue(void) {
+    use_queue = true;
 }
 
+void keyboard_push(Byte key) {
+    if (key_tail - key_head < sizeof key_queue)
+        key_queue[key_tail++ % sizeof key_queue] = key;
+}
+
+/* Returns 0 when there is no key. */
+Byte get_key(Word addr) {
+    (void)addr;
+
+    if (use_queue)
+        return key_head == key_tail ? 0 : key_queue[key_head++ % sizeof key_queue];
+
+    int c = getchar();
+    return c == EOF ? 0 : (Byte)c;
+}
 
 void print_char(Word addr, Byte data) {
-    printf("[PRINTCHAR %02X '%c']\n", addr, data);
+    (void)addr;
+    putchar(data);
     fflush(stdout);
 }
 
+/* --- Video memory --- */
+
 void vram_write(Word addr, Byte data) {
-    printf("[VRAM] %04X <= %02X\n", addr, data);
+    Word offset = (Word)(addr - VRAM_BASE);
+    if (offset < sizeof video_ram)
+        video_ram[offset] = data;
+}
+
+Byte vram_read(Word addr) {
+    Word offset = (Word)(addr - VRAM_BASE);
+    return offset < sizeof video_ram ? video_ram[offset] : 0;
+}
+
+void gfx_write(Word addr, Byte data) {
+    Word offset = (Word)(addr - SPRITE_BASE);
+    if (offset < sizeof gfx_ram)
+        gfx_ram[offset] = data;
+}
+
+Byte gfx_read(Word addr) {
+    Word offset = (Word)(addr - SPRITE_BASE);
+    return offset < sizeof gfx_ram ? gfx_ram[offset] : 0;
 }

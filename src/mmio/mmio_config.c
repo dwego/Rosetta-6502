@@ -1,3 +1,4 @@
+#include "console.h"
 #include "mmio.h"
 #include <stdio.h>
 #include <string.h>
@@ -11,18 +12,26 @@ extern void mmio_exit(Word addr, Byte data);
 extern Byte get_key(Word addr);
 extern void print_char(Word addr, Byte data);
 extern void vram_write(Word addr, Byte data);
+extern Byte vram_read(Word addr);
+extern void gfx_write(Word addr, Byte data);
+extern Byte gfx_read(Word addr);
 
 extern Byte mmio_read_default(Word addr);
 extern void mmio_write_default(Word addr, Byte data);
 
 static mmio_read_t resolve_read(const char *name) {
     if (strcmp(name, "get_key") == 0) return get_key;
+    if (strcmp(name, "vram_read") == 0) return vram_read;
+    if (strcmp(name, "gfx_read") == 0) return gfx_read;
+    if (strcmp(name, "console_read") == 0) return console_read;
     return mmio_read_default;
 }
 
 static mmio_write_t resolve_write(const char *name) {
     if (strcmp(name, "print_char") == 0) return print_char;
     if (strcmp(name, "vram_write") == 0) return vram_write;
+    if (strcmp(name, "gfx_write") == 0) return gfx_write;
+    if (strcmp(name, "console_write") == 0) return console_write;
     if (strcmp(name, "mmio_exit") == 0) return mmio_exit;
     return mmio_write_default;
 }
@@ -35,11 +44,11 @@ MMIODevice *mmio_find_device(Word addr) {
     return NULL;
 }
 
-void mmio_load_config(const char *filename) {
+bool mmio_load_config(const char *filename) {
     FILE *f = fopen(filename, "r");
     if (!f) {
-        printf("[MMIO] Config file not found: %s\n", filename);
-        return;
+        fprintf(stderr, "[MMIO] Config file not found: %s\n", filename);
+        return false;
     }
 
     char line[256];
@@ -82,6 +91,11 @@ void mmio_load_config(const char *filename) {
         if (strlen(write_handler) > 0 && strcmp(write_handler, "0") != 0)
             dev.write = resolve_write(write_handler);
 
+        if (mmio_device_count >= 64) {
+            printf("[MMIO] Too many devices, ignoring: %s", line);
+            continue;
+        }
+
         mmio_devices[mmio_device_count++] = dev;
 
         printf("[MMIO] Loaded: %-10s  %04X-%04X\n",
@@ -89,4 +103,20 @@ void mmio_load_config(const char *filename) {
     }
 
     fclose(f);
+    return true;
+}
+
+void mmio_load_defaults(void) {
+    static const MMIODevice defaults[] = {
+        { "PRINTCHAR", 0xD000, 0xD000, mmio_read_default, print_char },
+        { "KEYBOARD",  0xD001, 0xD001, get_key,           mmio_write_default },
+        { "CONSOLE",   REG_PAD, REG_SOUND_CTRL, console_read, console_write },
+        { "GFX",       0xD200, 0xDBFF, gfx_read,          gfx_write },
+        { "EXIT",      0xD0FF, 0xD0FF, mmio_read_default, mmio_exit },
+        { "VRAM",      0xD100, 0xD1FF, vram_read,         vram_write },
+    };
+
+    mmio_device_count = 0;
+    for (size_t i = 0; i < sizeof defaults / sizeof defaults[0]; i++)
+        mmio_devices[mmio_device_count++] = defaults[i];
 }
