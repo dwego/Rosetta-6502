@@ -67,7 +67,7 @@ classify (const char *op)
   } directives[] = {
     { "byte", LINE_DATA },  { "word", LINE_DATA }, { "long", LINE_DATA },
     { "dc", LINE_DATA },    { "hex", LINE_DATA },  { "incbin", LINE_DATA },
-    { "ds", LINE_FILL },    { "dv", LINE_FILL },   { "align", LINE_ALIGN },
+    { "ds", LINE_FILL },    { "dv", LINE_DATA },   { "align", LINE_ALIGN },
     { "=", LINE_EQUATE },   { "equ", LINE_EQUATE }, { "set", LINE_EQUATE },
     { "eqm", LINE_OTHER },  { "org", LINE_ORG },   { "rorg", LINE_RORG },
     { "rend", LINE_REND },  { "seg", LINE_SEGMENT },
@@ -284,7 +284,8 @@ length_from_source (const ListingLine *line, DWord *length)
       return true;
     }
 
-  if (line->kind != LINE_DATA || strcmp (line->op, "hex") == 0)
+  if (line->kind != LINE_DATA || strcmp (line->op, "hex") == 0
+      || strcmp (line->op, "dv") == 0)
     return false;
 
   unsigned width = strcmp (line->op, "word") == 0 ? 2
@@ -343,41 +344,97 @@ following (const Listing *listing, size_t index)
   return NULL;
 }
 
-/* Fill in length and physical address of every line. */
+/* ---- Segments and relocation ---- */
+
+#define SEGMENTS 32
+
+/* Each segment keeps its own relocated counter. It advances with the bytes
+   emitted and, as in DASM, an org does not move it. */
+typedef struct
+{
+  char name[32];
+  bool uninitialised, relocated, reserved;
+  DWord logical; /* of the next byte, while relocated */
+} Segment;
+
+static bool
+contains_reserved (const char *name)
+{
+  static const char word[] = "reserv";
+
+  for (; *name != '\0'; name++)
+    {
+      size_t i = 0;
+      while (word[i] != '\0' && tolower ((unsigned char)name[i]) == word[i])
+        i++;
+      if (word[i] == '\0')
+        return true;
+    }
+  return false;
+}
+
+static Segment *
+segment_named (Segment *segments, size_t *count, const char *name)
+{
+  for (size_t i = 0; i < *count; i++)
+    if (strcmp (segments[i].name, name) == 0)
+      return &segments[i];
+
+  /* Too many to tell apart: share the last one. */
+  if (*count == SEGMENTS)
+    return &segments[SEGMENTS - 1];
+
+  Segment *segment = &segments[(*count)++];
+  snprintf (segment->name, sizeof segment->name, "%s", name);
+  segment->reserved = contains_reserved (name);
+  return segment;
+}
+
+/* Fill in length and addresses of every line. */
 static void
 resolve (Listing *listing, const char *directory)
 {
-  long relocation = 0; /* physical minus logical, set by rorg */
-  DWord end = 0;       /* physical address after the last emitted byte */
-  bool uninitialised = false;
+  Segment segments[SEGMENTS] = { 0 };
+  size_t segment_count = 0;
+  Segment *segment = segment_named (segments, &segment_count, "");
+  DWord end = 0; /* address after the last emitted byte */
 
   for (size_t i = 0; i < listing->count; i++)
     {
       ListingLine *line = &listing->lines[i];
 
+      line->physical = line->address;
+
       if (line->kind == LINE_SEGMENT)
         {
-          uninitialised = line->uninitialised;
-          relocation = 0;
+          segment = segment_named (segments, &segment_count, line->operand);
+          segment->uninitialised |= line->uninitialised;
           continue;
         }
-      line->uninitialised |= uninitialised;
+      line->uninitialised |= segment->uninitialised;
+      line->reserved = segment->reserved;
+      line->logical = segment->relocated ? segment->logical : line->physical;
+
+      if (strcmp (line->op, "list") == 0
+          && (strstr (line->operand, "off") != NULL
+              || strstr (line->operand, "OFF") != NULL))
+        listing->partial = true;
 
       if (line->kind == LINE_ORG || line->kind == LINE_REND)
         {
-          relocation = 0;
-          line->physical = line->address;
+          segment->relocated &= line->kind != LINE_REND;
           end = line->physical;
           continue;
         }
       if (line->kind == LINE_RORG)
         {
-          relocation = (long)end - (long)line->address;
-          line->physical = end;
+          DWord origin;
+          segment->relocated = parse_number (line->operand, &origin);
+          if (segment->relocated)
+            segment->logical = origin;
           continue;
         }
 
-      line->physical = (DWord)((long)line->address + relocation);
       line->length_known = true;
 
       if (line->kind == LINE_EQUATE)
@@ -391,6 +448,9 @@ resolve (Listing *listing, const char *directory)
           line->address -= line->length;
           line->physical = end;
           line->kind = LINE_FILL;
+          if (!segment->relocated)
+            line->logical = end;
+          segment->logical += line->length;
           end = after;
           continue;
         }
@@ -417,7 +477,10 @@ resolve (Listing *listing, const char *directory)
         line->length = (DWord)line->shown;
 
       if (line->length > 0)
-        end = line->physical + line->length;
+        {
+          end = line->physical + line->length;
+          segment->logical += line->length;
+        }
     }
 }
 

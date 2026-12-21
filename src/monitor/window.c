@@ -39,6 +39,16 @@ show_tab (int next)
   scroll = 0;
 }
 
+/* The ROM tab: which bank to look at. The cartridge is not touched. */
+static void
+show_bank (int bank)
+{
+  int banks = (int)monitor->analysis.layout.banks;
+
+  monitor->rom_bank = banks > 0 && bank >= 0 ? bank % banks : -1;
+  scroll = 0;
+}
+
 static void
 scroll_by (int rows)
 {
@@ -59,6 +69,19 @@ key_down (const SDL_KeyboardEvent *event)
     {
       if (machine->command != NULL)
         machine->command ((char)key);
+    }
+  else if (tab == TAB_ROM && (key == SDLK_LEFTBRACKET || key == SDLK_COMMA))
+    show_bank ((int)monitor_rom_bank (monitor)
+               + (int)monitor->analysis.layout.banks - 1);
+  else if (tab == TAB_ROM
+           && (key == SDLK_RIGHTBRACKET || key == SDLK_PERIOD))
+    show_bank ((int)monitor_rom_bank (monitor) + 1);
+  else if (tab == TAB_ROM && key == SDLK_a)
+    show_bank (-1);
+  else if (tab == TAB_ROM && key == SDLK_v)
+    {
+      monitor->rom_source = !monitor->rom_source;
+      scroll = 0;
     }
   else if (key >= SDLK_1 && key < SDLK_1 + TAB_COUNT)
     show_tab ((int)(key - SDLK_1));
@@ -111,6 +134,13 @@ handle_event (const void *data)
         int clicked = monitor_tab_at (event->button.x, event->button.y);
         if (clicked >= 0)
           show_tab (clicked);
+        else if (tab == TAB_ROM)
+          {
+            int bank = monitor_bank_at (monitor, event->button.x,
+                                        event->button.y);
+            if (bank >= 0)
+              show_bank (bank);
+          }
       }
       return true;
     case SDL_MOUSEWHEEL:

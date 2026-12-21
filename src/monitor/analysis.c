@@ -27,6 +27,20 @@ use_of (LineKind kind)
                              : ROM_PADDING;
 }
 
+/* Labels such as "reserved_bank" mark space set aside on purpose. */
+static bool
+starts_reserved (const char *symbol)
+{
+  static const char word[] = "reserv";
+
+  for (size_t i = 0; word[i] != '\0'; i++)
+    if (tolower ((unsigned char)symbol[i]) != word[i])
+      return false;
+  return true;
+}
+
+static bool mentions (const char *text, const char *name);
+
 /* The address that corresponds to the first byte of the image. */
 static DWord
 rom_base (const Listing *listing)
@@ -47,6 +61,8 @@ add_range (Analysis *analysis, size_t *capacity, const RomRange *range)
                        : NULL;
 
   if (last != NULL && last->end == range->start && last->use == range->use
+      && last->bank == range->bank
+      && last->logical + (last->end - last->start) == range->logical
       && strcmp (last->symbol, range->symbol) == 0
       && strcmp (last->file, range->file) == 0)
     {
@@ -69,12 +85,73 @@ add_range (Analysis *analysis, size_t *capacity, const RomRange *range)
   return true;
 }
 
-static void
-map_rom (Analysis *analysis, const Byte *rom, const Listing *listing)
+/* Whether an instruction of the same bank names this label. */
+static bool
+referenced (const Analysis *analysis, const Listing *listing,
+            const char *name, DWord bank)
 {
-  DWord base = rom_base (listing);
-  size_t capacity = 0;
+  unsigned size = analysis->layout.bank_size;
+
+  for (size_t i = 0; i < listing->count; i++)
+    {
+      const ListingLine *line = &listing->lines[i];
+      if (line->kind == LINE_CODE && line->length > 0
+          && line->physical >= analysis->base
+          && (line->physical - analysis->base) / size == bank
+          && mentions (line->operand, name))
+        return true;
+    }
+  return false;
+}
+
+/* Mapper hotspots, cartridge RAM and vectors belong to the hardware. */
+static bool
+hardware_byte (const CartLayout *layout, DWord offset)
+{
+  unsigned bank = offset / layout->bank_size;
+  unsigned within = offset % layout->bank_size;
+  bool last = bank + 1 == layout->banks;
+
+  /* Cartridge RAM: a write port and, above it, a read port. */
+  if (within < 2 * layout->ram_size)
+    return true;
+
+  /* Offsets in the 4 KiB window, for banks smaller than it too. */
+  unsigned window = 4096 - layout->bank_size;
+  unsigned at = layout->bank_size < 4096 ? within + window : within;
+
+  if (layout->hotspot_count != 0 && (layout->hotspots_every_bank || last)
+      && at >= layout->hotspot_first
+      && at < layout->hotspot_first + layout->hotspot_count)
+    return true;
+
+  /* The vectors: in every 4 KiB bank, else where the last one is fixed. */
+  return (layout->bank_size >= 4096 || last)
+         && within + 6 >= layout->bank_size;
+}
+
+/* The label on the line, or alone on the one before it. */
+static const char *
+own_label (const Listing *listing, size_t index)
+{
+  const ListingLine *line = &listing->lines[index];
+
+  if (line->label[0] != '\0')
+    return line->label;
+  if (index == 0)
+    return NULL;
+
+  const ListingLine *before = &listing->lines[index - 1];
+  return before->label[0] != '\0' && before->op[0] == '\0' ? before->label
+                                                           : NULL;
+}
+
+/* What the listing emits, byte by byte, with its ranges. */
+static void
+map_listing (Analysis *analysis, const Byte *rom, const Listing *listing)
+{
   char symbol[32] = "";
+  unsigned size = analysis->layout.bank_size;
 
   for (size_t i = 0; i < listing->count; i++)
     {
@@ -94,14 +171,14 @@ map_rom (Analysis *analysis, const Byte *rom, const Listing *listing)
       if (!line->length_known)
         analysis->unknown_lengths++;
 
-      if (line->physical < base
-          || line->physical - base >= analysis->capacity)
+      if (line->physical < analysis->base
+          || line->physical - analysis->base >= analysis->capacity)
         {
           analysis->outside += line->length;
           continue;
         }
 
-      DWord start = line->physical - base;
+      DWord start = line->physical - analysis->base;
       DWord end = start + line->length;
       if (end > analysis->capacity)
         {
@@ -115,17 +192,127 @@ map_rom (Analysis *analysis, const Byte *rom, const Listing *listing)
             analysis->mismatches++;
 
       RomUse use = use_of (line->kind);
-      for (DWord at = start; at < end; at++)
-        analysis->map[at] = (Byte)use;
+      bool reserved = line->reserved || starts_reserved (symbol);
+      /* A ds the program reads by name is data, whatever it holds. Only its
+         own label counts: the fill that follows a table is still fill. */
+      const char *name = own_label (listing, i);
+      if (line->kind == LINE_FILL && strcmp (line->op, "align") != 0
+          && name != NULL && strchr (line->operand, '*') == NULL
+          && referenced (analysis, listing, name, start / size))
+        use = ROM_DATA;
 
-      RomRange range = { .start = start, .end = end, .use = use };
-      snprintf (range.file, sizeof range.file, "%s", line->file);
-      snprintf (range.symbol, sizeof range.symbol, "%s", symbol);
-      add_range (analysis, &capacity, &range);
+      /* One range per bank and kind. */
+      for (DWord at = start; at < end;)
+        {
+          RomUse kind = reserved || hardware_byte (&analysis->layout, at)
+                            ? ROM_RESERVED
+                            : use;
+          DWord next = at + 1;
+          while (next < end && next % size != 0
+                 && (reserved || hardware_byte (&analysis->layout, next)
+                         ? ROM_RESERVED
+                         : use)
+                        == kind)
+            next++;
+
+          RomRange range = { .start = at, .end = next, .use = kind,
+                             .bank = at / size,
+                             .logical = line->logical + (at - start) };
+          /* Without rorg the listing may only know offsets. */
+          if (range.logical < 0x1000)
+            range.logical = 0xF000u + (at % size) % 4096;
+          snprintf (range.file, sizeof range.file, "%s", line->file);
+          snprintf (range.symbol, sizeof range.symbol, "%s", symbol);
+          add_range (analysis, &analysis->range_capacity, &range);
+          memset (analysis->map + at, kind, next - at);
+          at = next;
+        }
+
+      /* The rest of a line of unknown length could be anything. */
+      if (!line->length_known)
+        for (DWord at = end; at < analysis->capacity && at / size == start / size
+                             && analysis->map[at] == ROM_FREE;
+             at++)
+          analysis->map[at] = ROM_UNKNOWN;
     }
+}
+
+/*
+   Bytes that no line emitted. They are free when the listing accounts for the
+   image: then the assembler filled them, all with one value. A gap with mixed
+   values holds something the listing does not show.
+*/
+static void
+classify_gaps (Analysis *analysis, const Byte *rom)
+{
+  bool trusted = analysis->has_listing && analysis->mismatches == 0
+                 && analysis->outside == 0 && !analysis->partial_listing;
+  unsigned size = analysis->layout.bank_size;
+
+  for (size_t at = 0; at < analysis->capacity;)
+    {
+      if (analysis->map[at] != ROM_FREE && analysis->map[at] != ROM_UNKNOWN)
+        {
+          at++;
+          continue;
+        }
+      if (hardware_byte (&analysis->layout, (DWord)at))
+        {
+          analysis->map[at++] = ROM_RESERVED;
+          continue;
+        }
+
+      size_t end = at;
+      bool uniform = true, doubtful = false;
+      while (end < analysis->capacity && (end == at || end % size != 0)
+             && (analysis->map[end] == ROM_FREE
+                 || analysis->map[end] == ROM_UNKNOWN)
+             && !hardware_byte (&analysis->layout, (DWord)end))
+        {
+          uniform &= rom[end] == rom[at];
+          doubtful |= analysis->map[end] == ROM_UNKNOWN;
+          end++;
+        }
+      memset (analysis->map + at,
+              trusted && uniform && !doubtful ? ROM_FREE : ROM_UNKNOWN,
+              end - at);
+      at = end;
+    }
+}
+
+static void
+count_banks (Analysis *analysis, const Byte *rom)
+{
+  unsigned size = analysis->layout.bank_size;
 
   for (size_t at = 0; at < analysis->capacity; at++)
-    analysis->used[analysis->map[at]]++;
+    {
+      analysis->used[analysis->map[at]]++;
+      if (at / size < analysis->layout.banks)
+        analysis->banks[at / size].used[analysis->map[at]]++;
+    }
+
+  /* Where each bank is seen: from its first range, else from its vectors. */
+  for (unsigned bank = 0; bank < analysis->layout.banks; bank++)
+    {
+      Word base = 0;
+      for (size_t i = 0; i < analysis->range_count && base == 0; i++)
+        if (analysis->ranges[i].bank == bank)
+          base = (Word)(analysis->ranges[i].logical
+                        - (analysis->ranges[i].start - bank * size));
+
+      if (base == 0)
+        {
+          size_t end = (size_t)(bank + 1) * size;
+          Byte high = end >= 4 && end <= analysis->capacity ? rom[end - 3] : 0;
+          base = (Word)(((high & 0x10) ? high & 0xF0 : 0xF0) << 8);
+          if (size < 4096)
+            base = (Word)(base + (bank + 1 == analysis->layout.banks
+                                      ? 4096 - size
+                                      : 0));
+        }
+      analysis->banks[bank].base = base;
+    }
 }
 
 /* ---- RAM ---- */
@@ -332,23 +519,43 @@ analysis_run (Analysis *analysis, const Byte *rom, size_t size,
       analysis->irq = vector (rom, size, 2);
     }
 
-  if (listing == NULL || listing->count == 0 || size == 0)
+  target->layout (&analysis->layout);
+  /* An image the cartridge does not describe counts as one bank. */
+  if (analysis->layout.bank_size == 0
+      || (size_t)analysis->layout.bank_size * analysis->layout.banks != size)
+    analysis->layout = (CartLayout){ .mapper = "none",
+                                     .bank_size = (unsigned)size,
+                                     .banks = 1 };
+  if (size == 0)
     return;
 
   analysis->map = calloc (size, 1);
-  if (analysis->map == NULL)
-    return;
+  analysis->banks = calloc (analysis->layout.banks, sizeof analysis->banks[0]);
+  if (analysis->map == NULL || analysis->banks == NULL)
+    {
+      analysis_free (analysis);
+      return;
+    }
 
-  analysis->has_listing = true;
-  map_rom (analysis, rom, listing);
-  map_ram (analysis, listing, target);
-  count_references (analysis, listing, target);
+  if (listing != NULL && listing->count > 0)
+    {
+      analysis->has_listing = true;
+      analysis->partial_listing = listing->partial;
+      analysis->base = rom_base (listing);
+      map_listing (analysis, rom, listing);
+      map_ram (analysis, listing, target);
+      count_references (analysis, listing, target);
+    }
+
+  classify_gaps (analysis, rom);
+  count_banks (analysis, rom);
 }
 
 void
 analysis_free (Analysis *analysis)
 {
   free (analysis->map);
+  free (analysis->banks);
   free (analysis->ranges);
   memset (analysis, 0, sizeof *analysis);
 }

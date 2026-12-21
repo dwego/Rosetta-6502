@@ -1,6 +1,7 @@
 #ifndef MONITOR_H
 #define MONITOR_H
 
+#include "cart.h"
 #include "config.h"
 #include "cpu6502.h"
 #include "listing.h"
@@ -50,6 +51,9 @@ typedef struct
   Byte (*peek) (Word address);
   void (*status) (MonitorStatus *status);
   void (*observe) (const Observer *observer);
+  /* Cartridge banks, without switching any. */
+  void (*layout) (CartLayout *layout);
+  bool (*bank_mapped) (unsigned bank);
 } MonitorTarget;
 
 extern const MonitorTarget monitor_atari2600;
@@ -61,12 +65,17 @@ typedef enum
   ROM_FREE, /* nothing in the listing put a byte here */
   ROM_CODE,
   ROM_DATA,
-  ROM_PADDING
+  ROM_PADDING,  /* ds and align fill */
+  ROM_RESERVED, /* hotspots, vectors, cartridge RAM, "reserved" regions */
+  ROM_UNKNOWN,  /* the listing cannot say */
+  ROM_USE_COUNT
 } RomUse;
 
 typedef struct
 {
   DWord start, end; /* ROM offsets, end not included */
+  DWord logical;    /* CPU address of the first byte */
+  unsigned bank;
   RomUse use;
   char file[64];
   char symbol[32];
@@ -83,12 +92,23 @@ typedef struct
 
 typedef struct
 {
+  size_t used[ROM_USE_COUNT];
+  Word base; /* CPU address of the first byte of the bank */
+} RomBank;
+
+typedef struct
+{
   size_t capacity;
   bool has_listing;
-  size_t used[4]; /* bytes per RomUse; only with a listing */
-  Byte *map;      /* RomUse of every ROM byte */
+  /* Bytes per RomUse. Without a listing only reserved and unknown. */
+  size_t used[ROM_USE_COUNT];
+  Byte *map; /* RomUse of every ROM byte */
+  CartLayout layout;
+  RomBank *banks; /* layout.banks of them */
+  DWord base;     /* listing address of the first byte of the image */
   RomRange *ranges;
-  size_t range_count;
+  size_t range_count, range_capacity;
+  bool partial_listing; /* "list off": gaps cannot be trusted */
 
   RamSymbol symbols[MONITOR_MAX_SYMBOLS];
   size_t symbol_count;
@@ -152,6 +172,10 @@ typedef struct
   Analysis analysis;
   MonitorStats stats;
   Observer observer;
+
+  /* What the ROM tab shows. Looking at a bank never switches to it. */
+  int rom_bank;      /* -1: follow the active bank */
+  bool rom_source;   /* the source lines instead of the ranges */
 } Monitor;
 
 /* Start observing. The machine must already have an image loaded. */
@@ -184,6 +208,10 @@ typedef enum
    tab's list can be scrolled. */
 int monitor_draw (const Monitor *monitor, MonitorTab tab, int scroll,
                   uint32_t *pixels);
+/* The bank the ROM tab is showing. */
+unsigned monitor_rom_bank (const Monitor *monitor);
+/* The bank row under a pixel of the ROM tab, or -1. */
+int monitor_bank_at (const Monitor *monitor, int x, int y);
 /* The tab under a pixel, or -1. */
 int monitor_tab_at (int x, int y);
 

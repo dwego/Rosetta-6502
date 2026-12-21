@@ -83,4 +83,6 @@ const MonitorTarget monitor_atari2600 = {
   .peek = atari2600_peek,
   .status = status,
   .observe = atari2600_observe,
+  .layout = cart_layout,
+  .bank_mapped = cart_bank_mapped,
 };

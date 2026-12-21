@@ -28,8 +28,16 @@
 #define READ 0xFF4FA8E8u
 #define WRITE 0xFFF0736Au
 
-static const uint32_t use_color[4]
-    = { 0xFF2A2E36u, 0xFF6C8CFFu, 0xFF5FD3B0u, 0xFF8A6D3Bu };
+static const uint32_t use_color[ROM_USE_COUNT]
+    = { 0xFF2A2E36u, 0xFF6C8CFFu, 0xFF5FD3B0u,
+        0xFF8A6D3Bu, 0xFFB06AB3u, 0xFF5A606Cu };
+static const char *const use_names[ROM_USE_COUNT]
+    = { "free", "code", "data", "padding", "reserved", "unknown" };
+
+/* The ROM tab's bank list. */
+#define BANK_TOP 68
+#define BANK_ROW 11
+#define BANK_ROWS 8
 static const char *const tab_names[TAB_COUNT]
     = { "Overview", "CPU", "RAM", "ROM", "TIA", "RIOT", "Timing" };
 
@@ -123,11 +131,33 @@ scroll_limit (size_t count, int y)
 
 /* ---- Shared pieces ---- */
 
+/* Bytes the program really occupies: not padding, not set aside. */
 static size_t
-emitted (const Analysis *analysis)
+effective (const size_t *used)
 {
-  return analysis->used[ROM_CODE] + analysis->used[ROM_DATA]
-         + analysis->used[ROM_PADDING];
+  return used[ROM_CODE] + used[ROM_DATA];
+}
+
+/* A bar divided by use: code, data, reserved, padding, unknown, then free. */
+static void
+use_bar (uint32_t *pixels, int x, int y, int width, const size_t *used,
+         size_t total)
+{
+  static const RomUse order[]
+      = { ROM_CODE, ROM_DATA, ROM_RESERVED, ROM_PADDING, ROM_UNKNOWN };
+  size_t before = 0;
+
+  fill (pixels, x, y, width, 8, use_color[ROM_FREE]);
+  for (size_t i = 0; total > 0 && i < sizeof order / sizeof order[0]; i++)
+    {
+      int from = (int)(before * (size_t)width / total);
+      before += used[order[i]];
+      int to = (int)(before * (size_t)width / total);
+      /* Something present is never invisible. */
+      if (used[order[i]] > 0 && to == from && from < width)
+        to = from + 1;
+      fill (pixels, x + from, y, to - from, 8, use_color[order[i]]);
+    }
 }
 
 static int
@@ -187,20 +217,27 @@ draw_overview (const Monitor *monitor, const MonitorStatus *status,
   int y = TOP;
 
   title (pixels, 8, y, STATIC, "ROM");
-  if (a->has_listing)
+  if (a->map != NULL)
     {
-      double part = (double)emitted (a) / (double)a->capacity;
-      bar (pixels, 100, y, 240, part, use_color[ROM_CODE]);
-      text (pixels, 348, y, TEXT, "%zu/%zu  %.1f%%", emitted (a), a->capacity,
-            part * 100);
-      text (pixels, 100, y + 11, DIM,
-            "code %zu  data %zu  padding %zu  free %zu", a->used[ROM_CODE],
-            a->used[ROM_DATA], a->used[ROM_PADDING], a->used[ROM_FREE]);
+      double part = (double)effective (a->used) / (double)a->capacity;
+      use_bar (pixels, 100, y, 240, a->used, a->capacity);
+      if (a->has_listing)
+        text (pixels, 348, y, TEXT, "%.1f%% used", part * 100);
+      else
+        text (pixels, 348, y, DIM, "occupancy unknown");
+      text (pixels, 100, y + 11, TEXT,
+            "mapper %s, %zu bytes, %u bank%s of %u", a->layout.mapper,
+            a->capacity, a->layout.banks, a->layout.banks == 1 ? "" : "s",
+            a->layout.bank_size);
+      text (pixels, 100, y + 21, DIM,
+            "used %zu (code %zu, data %zu)  reserved %zu",
+            effective (a->used), a->used[ROM_CODE], a->used[ROM_DATA],
+            a->used[ROM_RESERVED]);
+      text (pixels, 100, y + 31, DIM, "free %zu  padding %zu  unknown %zu",
+            a->used[ROM_FREE], a->used[ROM_PADDING], a->used[ROM_UNKNOWN]);
     }
-  else
-    text (pixels, 100, y, TEXT, "%zu bytes, occupancy unknown", a->capacity);
-  listing_problems (monitor, pixels, 100, y + 22);
-  y += 40;
+  listing_problems (monitor, pixels, 100, y + 42);
+  y += 56;
 
   title (pixels, 8, y, STATIC, "RAM symbols");
   bar (pixels, 100, y, 240, (double)a->ram_declared / ram, STATIC);
@@ -403,6 +440,162 @@ draw_ram (const Monitor *monitor, int scroll, uint32_t *pixels)
   return limit;
 }
 
+unsigned
+monitor_rom_bank (const Monitor *monitor)
+{
+  unsigned banks = monitor->analysis.layout.banks;
+
+  if (monitor->rom_bank >= 0 && (unsigned)monitor->rom_bank < banks)
+    return (unsigned)monitor->rom_bank;
+
+  MonitorStatus status;
+  monitor->target->status (&status);
+  return status.bank >= 0 && (unsigned)status.bank < banks
+             ? (unsigned)status.bank
+             : 0;
+}
+
+/* The first bank of the list: the selected one is always among them. */
+static unsigned
+first_bank_row (const Monitor *monitor)
+{
+  unsigned selected = monitor_rom_bank (monitor);
+  return selected < BANK_ROWS ? 0 : selected - BANK_ROWS + 1;
+}
+
+int
+monitor_bank_at (const Monitor *monitor, int x, int y)
+{
+  if (x < 0 || x >= MONITOR_WIDTH || y < BANK_TOP
+      || y >= BANK_TOP + BANK_ROWS * BANK_ROW)
+    return -1;
+
+  unsigned bank
+      = first_bank_row (monitor) + (unsigned)(y - BANK_TOP) / BANK_ROW;
+  return bank < monitor->analysis.layout.banks ? (int)bank : -1;
+}
+
+static void
+draw_banks (const Monitor *monitor, uint32_t *pixels)
+{
+  const Analysis *a = &monitor->analysis;
+  unsigned size = a->layout.bank_size;
+  unsigned selected = monitor_rom_bank (monitor);
+  unsigned first = first_bank_row (monitor);
+
+  for (unsigned row = 0; row < BANK_ROWS && first + row < a->layout.banks;
+       row++)
+    {
+      unsigned bank = first + row;
+      const RomBank *b = &a->banks[bank];
+      int y = BANK_TOP + (int)row * BANK_ROW;
+      bool active = monitor->target->bank_mapped (bank);
+
+      if (bank == selected)
+        fill (pixels, 8, y - 2, 548, BANK_ROW, PANEL);
+      if (active)
+        fill (pixels, 8, y - 1, 3, 9, RUNTIME);
+      text (pixels, 14, y, active ? RUNTIME : bank == selected ? TEXT : DIM,
+            "%c%2u %05X-%05X $%04X-%04X", bank == selected ? '>' : ' ', bank,
+            (unsigned)(bank * size), (unsigned)((bank + 1) * size - 1),
+            b->base, (Word)(b->base + size - 1));
+      use_bar (pixels, 214, y, 240, b->used, size);
+      if (a->has_listing)
+        text (pixels, 460, y, TEXT, "%5.1f%%",
+              100.0 * (double)effective (b->used) / (double)size);
+      if (active)
+        text (pixels, 508, y, RUNTIME, "active");
+    }
+}
+
+/* The ranges of one bank, or its source lines. Returns the scroll limit. */
+static int
+draw_bank_list (const Monitor *monitor, unsigned bank, int y, int scroll,
+                uint32_t *pixels)
+{
+  const Analysis *a = &monitor->analysis;
+  const Listing *listing = &monitor->listing;
+  unsigned size = a->layout.bank_size;
+  size_t count = 0;
+
+  /* First pass counts for the scroll limit, second draws. */
+  for (int pass = 0; pass < 2; pass++)
+    {
+      size_t index = 0;
+      const char *label = ""; /* alone on an earlier line */
+      size_t items = monitor->rom_source ? listing->count : a->range_count;
+
+      if (pass == 1)
+        {
+          int limit = scroll_limit (count, y);
+          scroll = scroll > limit ? limit : scroll;
+        }
+
+      for (size_t i = 0; i < items; i++)
+        {
+          const ListingLine *line = NULL;
+          const RomRange *range = NULL;
+
+          if (monitor->rom_source)
+            {
+              line = &listing->lines[i];
+              if (line->kind == LINE_ORG || line->kind == LINE_RORG)
+                label = "";
+              if (line->label[0] != '\0' && line->length == 0)
+                label = line->label;
+              if (line->uninitialised || line->length == 0
+                  || line->kind == LINE_EQUATE || line->physical < a->base
+                  || line->physical - a->base >= a->capacity
+                  || (line->physical - a->base) / size != bank)
+                continue;
+            }
+          else
+            {
+              range = &a->ranges[i];
+              if (range->bank != bank)
+                continue;
+            }
+
+          const char *name = "";
+          if (line != NULL)
+            {
+              name = line->label[0] != '\0' ? line->label : label;
+              label = "";
+            }
+
+          size_t at = index++;
+          if (pass == 0 || at < (size_t)scroll
+              || at - (size_t)scroll >= (size_t)visible_rows (y))
+            continue;
+          int top = y + (int)(at - (size_t)scroll) * CELL_H;
+
+          if (line != NULL)
+            {
+              DWord offset = line->physical - a->base;
+              DWord logical = line->logical >= 0x1000
+                                  ? line->logical
+                                  : a->banks[bank].base + offset % size;
+              fill (pixels, 14, top, 4, 7, use_color[a->map[offset]]);
+              text (pixels, 22, top, TEXT, "%05X $%04X %-14.14s %-6.6s %.40s",
+                    offset, (Word)logical, name, line->op,
+                    line->operand);
+            }
+          else
+            {
+              fill (pixels, 14, top, 4, 7, use_color[range->use]);
+              text (pixels, 22, top, TEXT,
+                    "%05X $%04X %5u  %-8s %-22.22s %.20s", range->start,
+                    (Word)range->logical, range->end - range->start,
+                    use_names[range->use],
+                    range->symbol[0] != '\0' ? range->symbol : "(no label)",
+                    range->file);
+            }
+        }
+      count = index;
+    }
+  return scroll_limit (count, y);
+}
+
 static int
 draw_rom (const Monitor *monitor, int scroll, uint32_t *pixels)
 {
@@ -410,64 +603,73 @@ draw_rom (const Monitor *monitor, int scroll, uint32_t *pixels)
   int y = TOP;
 
   title (pixels, 8, y, STATIC, "ROM");
-  text (pixels, 80, y, TEXT, "%zu bytes   NMI $%04X  RESET $%04X  IRQ $%04X",
-        a->capacity, a->nmi, a->reset, a->irq);
+  if (a->map == NULL)
+    return 0;
+  text (pixels, 44, y, TEXT, "%s  %zu bytes  %u bank%s of %u",
+        a->layout.mapper, a->capacity, a->layout.banks,
+        a->layout.banks == 1 ? "" : "s", a->layout.bank_size);
   y += 12;
   listing_problems (monitor, pixels, 14, y);
   y += 12;
 
-  if (!a->has_listing)
-    return 0;
-
-  static const char *const names[4] = { "free", "code", "data", "padding" };
-  for (int use = 0; use < 4; use++)
+  for (int use = 0; use < ROM_USE_COUNT; use++)
     {
-      int x = 14 + use * 134;
+      int x = 14 + use * 92;
       fill (pixels, x, y, 8, 8, use_color[use]);
-      text (pixels, x + 12, y, TEXT, "%s %zu (%.1f%%)", names[use],
-            a->used[use], 100.0 * (double)a->used[use] / (double)a->capacity);
+      text (pixels, x + 12, y, TEXT, "%s", use_names[use]);
     }
-  y += 14;
 
-  /* The allocation map: each pixel column is one or more bytes. */
-  const int columns = 512, lines = 8;
-  size_t per_cell = (a->capacity + columns * lines - 1) / (columns * lines);
-  for (size_t cell = 0; cell * per_cell < a->capacity; cell++)
+  draw_banks (monitor, pixels);
+
+  unsigned bank = monitor_rom_bank (monitor);
+  const RomBank *b = &a->banks[bank];
+  size_t end = (size_t)(bank + 1) * a->layout.bank_size;
+  unsigned shown = a->layout.banks < BANK_ROWS ? a->layout.banks : BANK_ROWS;
+  y = BANK_TOP + (int)shown * BANK_ROW + 4;
+
+  title (pixels, 8, y, STATIC, "BANK");
+  text (pixels, 44, y, TEXT,
+        "%u: code %zu data %zu reserved %zu padding %zu free %zu unknown %zu",
+        bank, b->used[ROM_CODE], b->used[ROM_DATA], b->used[ROM_RESERVED],
+        b->used[ROM_PADDING], b->used[ROM_FREE], b->used[ROM_UNKNOWN]);
+  y += 11;
+
+  const Byte *rom = NULL;
+  size_t rom_size = 0;
+  rom = monitor->target->rom (&rom_size);
+  if (a->layout.bank_size >= 4096 && end <= rom_size)
+    text (pixels, 14, y, DIM, "NMI $%04X  RESET $%04X  IRQ $%04X",
+          rom[end - 6] | rom[end - 5] << 8, rom[end - 4] | rom[end - 3] << 8,
+          rom[end - 2] | rom[end - 1] << 8);
+  y += 11;
+
+  /* The bank's allocation map: each column is one or more bytes. */
+  const int columns = 512;
+  size_t start = (size_t)bank * a->layout.bank_size;
+  size_t per_cell = (a->layout.bank_size + columns - 1) / columns;
+  for (size_t cell = 0; cell * per_cell < a->layout.bank_size; cell++)
     {
       /* Show the most used kind present, so small items stay visible. */
       Byte use = ROM_FREE;
-      for (size_t i = 0; i < per_cell && cell * per_cell + i < a->capacity; i++)
-        if (a->map[cell * per_cell + i] != ROM_FREE)
-          use = a->map[cell * per_cell + i];
-      fill (pixels, 14 + (int)(cell % columns),
-            y + (int)(cell / columns) * 6, 1, 5, use_color[use]);
+      for (size_t i = 0;
+           i < per_cell && cell * per_cell + i < a->layout.bank_size; i++)
+        if (a->map[start + cell * per_cell + i] != ROM_FREE)
+          use = a->map[start + cell * per_cell + i];
+      fill (pixels, 14 + (int)cell, y, 1, 6, use_color[use]);
     }
-  int drawn = (int)((a->capacity + per_cell * columns - 1)
-                    / (per_cell * columns));
-  y += drawn * 6 + 4;
-  text (pixels, 14, y, DIM, "one column = %zu byte(s), one row = %zu",
-        per_cell, per_cell * columns);
-  y += 14;
+  y += 10;
 
-  title (pixels, 8, y, STATIC, "RANGES");
-  text (pixels, 80, y, DIM, "offset, size, kind, symbol, file");
+  if (!a->has_listing)
+    return 0;
+
+  title (pixels, 8, y, STATIC, monitor->rom_source ? "SOURCE" : "RANGES");
+  text (pixels, 68, y, DIM,
+        monitor->rom_source
+            ? "offset, address, label, operation   [ ] bank  A active  V ranges"
+            : "offset, address, size, kind, symbol [ ] bank  A active  V source");
   y += 12;
 
-  int limit = scroll_limit (a->range_count, y);
-  scroll = scroll > limit ? limit : scroll;
-  for (int row = 0; row < visible_rows (y); row++)
-    {
-      if ((size_t)(row + scroll) >= a->range_count)
-        break;
-      const RomRange *range = &a->ranges[row + scroll];
-      fill (pixels, 14, y + row * CELL_H, 4, 7, use_color[range->use]);
-      text (pixels, 22, y + row * CELL_H, TEXT,
-            "%05X-%05X %5u  %-7s %-24.24s %.28s", range->start, range->end - 1,
-            range->end - range->start, names[range->use],
-            range->symbol[0] != '\0' ? range->symbol : "(no label)",
-            range->file);
-    }
-  return limit;
+  return draw_bank_list (monitor, bank, y, scroll, pixels);
 }
 
 static void
