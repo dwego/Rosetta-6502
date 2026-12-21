@@ -5,7 +5,8 @@
 
 /*
    Reader for DASM listing files (dasm -l). The listing says which bytes of a
-   ROM were emitted, and by which source line.
+   ROM were emitted, and by which source line. DASM prints the origin, not the
+   relocated address, so logical addresses are rebuilt from the rorg operands.
 */
 
 typedef enum
@@ -28,8 +29,10 @@ typedef struct
   int number;
   LineKind kind;
   bool uninitialised; /* in a seg.u segment: reserves RAM, emits nothing */
-  DWord address;      /* as printed: logical address */
-  DWord physical;     /* address without any rorg relocation */
+  DWord address;      /* as printed: where the byte goes in the image */
+  DWord physical;     /* the same, after align has been resolved */
+  DWord logical;      /* the address the program sees: rorg applied */
+  bool reserved;      /* in a segment whose name says "reserved" */
   Byte bytes[4];      /* the listing prints at most four */
   int shown;
   bool truncated;     /* more bytes than the listing shows */
@@ -44,6 +47,7 @@ typedef struct
 {
   ListingLine *lines;
   size_t count, capacity;
+  bool partial; /* "list off": some lines were not listed */
 } Listing;
 
 /* The listing must be empty (zeroed) or freed. */

@@ -10,6 +10,7 @@ static struct
   Byte ram[256];
   size_t size;
   Mapper mapper;
+  const char *name;
   unsigned ram_size; /* 0, 128 (Superchip) or 256 (FA) */
   unsigned bank;
   unsigned slice[3]; /* E0 */
@@ -50,6 +51,7 @@ cart_insert (const Byte *image, size_t size, const char *mapper)
       cart.size = size;
       cart.mapper = types[i].mapper;
       cart.ram_size = types[i].ram;
+      cart.name = types[i].name;
       /* Banked games start in the last bank. */
       if (cart.mapper == MAP_F8 || cart.mapper == MAP_F6
           || cart.mapper == MAP_F4)
@@ -157,6 +159,70 @@ int
 cart_bank (void)
 {
   return (int)cart.bank;
+}
+
+void
+cart_layout (CartLayout *layout)
+{
+  *layout = (CartLayout){ .mapper = cart.name != NULL ? cart.name : "none",
+                          .bank_size = 4096,
+                          .ram_size = cart.ram_size,
+                          .hotspots_every_bank = true };
+
+  switch (cart.mapper)
+    {
+    case MAP_PLAIN:
+      layout->bank_size = (unsigned)cart.size;
+      break;
+    case MAP_F8:
+      layout->hotspot_first = 0x0FF8;
+      layout->hotspot_count = 2;
+      break;
+    case MAP_F6:
+      layout->hotspot_first = 0x0FF6;
+      layout->hotspot_count = 4;
+      break;
+    case MAP_F4:
+      layout->hotspot_first = 0x0FF4;
+      layout->hotspot_count = 8;
+      break;
+    case MAP_FA:
+      layout->hotspot_first = 0x0FF8;
+      layout->hotspot_count = 3;
+      break;
+    case MAP_E0:
+      layout->bank_size = 1024;
+      layout->hotspot_first = 0x0FE0;
+      layout->hotspot_count = 24;
+      layout->hotspots_every_bank = false;
+      break;
+    case MAP_3F:
+      layout->bank_size = 2048;
+      break;
+    }
+
+  layout->banks = layout->bank_size != 0
+                      ? (unsigned)(cart.size / layout->bank_size)
+                      : 0;
+}
+
+bool
+cart_bank_mapped (unsigned bank)
+{
+  unsigned last = (unsigned)(cart.size / 1024) - 1;
+
+  switch (cart.mapper)
+    {
+    case MAP_PLAIN:
+      return bank == 0;
+    case MAP_E0:
+      return bank == cart.slice[0] || bank == cart.slice[1]
+             || bank == cart.slice[2] || bank == last;
+    case MAP_3F:
+      return bank == cart.bank || bank == cart.size / 2048 - 1;
+    default:
+      return bank == cart.bank;
+    }
 }
 
 const Byte *
