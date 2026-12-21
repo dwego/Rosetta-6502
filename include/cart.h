@@ -17,6 +17,21 @@ void cart_snoop_write (Word address, Byte data);
 /* Read without switching banks. */
 Byte cart_peek (Word address);
 int cart_bank (void);
+/* How the image is divided. Read only: asking never switches banks. */
+typedef struct
+{
+  const char *mapper; /* "4k", "f4sc"... */
+  unsigned bank_size, banks;
+  unsigned ram_size; /* cartridge RAM, mapped at the start of each bank */
+  /* Addresses that switch banks, as offsets in the 4 KiB window.
+     hotspot_count is 0 when there are none. */
+  unsigned hotspot_first, hotspot_count;
+  bool hotspots_every_bank; /* false: only in the last bank */
+} CartLayout;
+
+void cart_layout (CartLayout *layout);
+/* Whether the bank is visible to the CPU right now. */
+bool cart_bank_mapped (unsigned bank);
 /* The whole cartridge image. */
 const Byte *cart_image (size_t *size);
 

@@ -95,6 +95,7 @@ works with the command above unchanged.
 |--------|---------|
 | `--monitor` | open the monitor window. Needs `--video` and the 2600 machine |
 | `--listing FILE` | DASM listing, for the static analysis. Optional, but only with it will you see symbols and ROM occupancy |
+| `--mapper NAME` | only if the cartridge type is not the usual one for its size (`f4sc`, `e0`...) |
 | `--watch` | reload the ROM, and with it the monitor, when the file changes |
 | `--clean-ram`, `--seed N` | same as without the monitor: zeroed RAM, or the same garbage again |
 | `--no-warnings` | stop printing warnings in the terminal. The monitor still lists them |
@@ -186,10 +187,11 @@ The pictures are the monitor running the demo game after four seconds.
 
 The answers you want at a glance.
 
-* **ROM** *(static).* A bar of how much of the cartridge your listing filled.
-  Here 164 of 4096 bytes, 4.0%: 144 of code, 20 of data, none of padding,
-  3932 free. *Padding* is space reserved by `ds` or `align`: it takes room but
-  holds no code or data. It is counted as used.
+* **ROM** *(static).* How much of the cartridge the program really occupies:
+  code and data. Here 160 of 4096 bytes, 3.9%. Below the bar: the mapper, the
+  size, the number of banks, then the bytes of each kind: used, reserved (the
+  vectors), free, padding and unknown. See
+  [How the numbers are made](#how-the-numbers-are-made).
 * **RAM symbols** *(static)* against **RAM touched** *(runtime).* The first is
   how many of the 128 bytes you declared a name for; the second is how many have
   been read or written. In the picture, 3 against 128: the start-up code
@@ -258,22 +260,59 @@ its work.
 
 ![ROM page](images/monitor-rom.png)
 
-* **Header.** Cartridge size and the `NMI`, `RESET` and `IRQ` vectors, read from
-  the end of the image. This works even without a listing. The demo has no NMI
-  (the 2600 does not use it).
-* **Totals** with percentages: free, code, data, padding.
-* **Allocation map.** The whole cartridge as a picture. For a 4 KiB cartridge,
-  each pixel column is one byte and each row is 512 bytes. Blue is code, green
-  is data, brown is padding, dark is free. The code and the table at the start
-  and the two small vectors at the end are easy to spot, with the gap between
-  them.
-* **Ranges.** A scrollable list of every stretch of bytes: the offset in the
-  image, its size, whether it is code or data, the nearest preceding global
-  label and the file. Here `game_logic` is 32 bytes, `line` is 16, `palette` is
-  16. When the ROM gets full, this is the list to read for the biggest items.
+* **Header.** Mapper, size and number of banks.
+* **Legend.** The six kinds of byte: free, code, data, padding, reserved,
+  unknown.
+* **Banks.** One row each: its number, the offsets in the file, the addresses
+  the CPU sees it at, a bar of what is in it and the percentage used. The green
+  mark and `active` show the bank the CPU is reading now. `>` marks the bank
+  you are looking at.
+* **The selected bank.** Its totals, its own `NMI`, `RESET` and `IRQ` vectors
+  and its allocation map: each pixel column is 8 bytes of a 4 KiB bank.
+* **Ranges.** Every stretch of bytes of that bank: offset, CPU address, size,
+  kind, nearest preceding global label and file. `V` switches to **Source**,
+  which lists the lines of that bank with their labels, instructions and data.
+
+| Key | On the ROM page |
+|-----|-----------------|
+| `[` `]` (or `,` `.`) | previous / next bank |
+| `A` | follow the active bank again |
+| `V` | ranges or source |
+| click on a bank row | select it |
+| up / down, page keys, wheel | scroll the list |
+
+Looking at a bank only reads the ROM image. It never touches a hotspot, so it
+cannot switch banks or disturb the game.
 
 Offsets are positions inside the image (`00000` is the first byte of the file),
 not CPU addresses: the cartridge at `$F000` shows as `00000`.
+
+#### Banked cartridges
+
+![ROM page with eight banks](images/monitor-rom-banks.png)
+
+This is [examples/2600/banks-demo](../examples/2600/banks-demo/game.asm), a
+32 KiB F4 cartridge. DASM fills all of it, but the program occupies under 2%.
+Build it with `dasm game.asm -f3 -ogame.bin -lgame.lst`.
+
+Lay a banked program out so that the listing says where everything is:
+
+```asm
+    seg bank1
+    org  $1000      ; place in the file
+    rorg $f000      ; address the CPU sees
+```
+
+`org` gives the offset and `rorg` the address, so two banks that both use
+`$F000` stay separate: their labels and instructions are never mixed.
+
+To set space aside on purpose, start its label or segment name with
+`reserved`:
+
+```asm
+ReservedSaveArea
+    ds 2048, $00
+```
 
 ### 5 TIA
 
@@ -408,13 +447,26 @@ change as you add code.
 
 ## How the numbers are made
 
-**ROM occupancy never assumes that zero means free.** The listing says which
-bytes were emitted. Instructions and data count as used, `ds` and `align`
-padding is shown on its own, and everything else is free. A table of zeros that
-you wrote with `.byte 0,0,0,0` is data; zeros the assembler added to fill up
-to the vectors are free.
+**ROM bytes are classified from the listing, never from their value.**
 
-**Percentage** is (code + data + padding) / cartridge size.
+| Kind | What it is |
+|------|------------|
+| code | bytes of instructions |
+| data | `.byte`, `.word`, `dc`, `dv`, `hex`, `incbin`; also a `ds` with its own label that an instruction of the same bank reads |
+| padding | other `ds`, and `align` |
+| reserved | mapper hotspots, the vectors, Superchip or FA cartridge RAM, and anything under a `reserved` label or segment |
+| free | no source line put a byte there, and the assembler filled the gap with one value |
+| unknown | the listing cannot say |
+
+Hotspots are `$FF8-$FF9` (F8), `$FF6-$FF9` (F6) and `$FF4-$FFB` (F4) of every
+bank. Vectors are the last six bytes of every 4 KiB bank.
+
+A gap is **unknown** instead of free when there is no listing, when the listing
+does not match the ROM, when it has `list off`, when the gap follows a line of
+unknown length, or when its bytes differ from each other.
+
+**Percentage used** is (code + data) / capacity. Padding, reserved and unknown
+bytes are shown apart and are not counted.
 
 **Long lines of data.** DASM shows only the first four bytes of a line and puts
 a `*` after them. The monitor works out the real length from the address of
@@ -458,7 +510,7 @@ it started on. Time the CPU spends held by `WSYNC` is not counted as busy.
 | `No listing: run dasm -l and pass --listing FILE.` | no listing given | assemble with `-l` and pass it |
 | `Cannot read the listing file.` | wrong path, or an unreadable file | check the path. It is read again when the file changes |
 | red `Listing does not match ROM: N bytes differ` | the `.lst` belongs to another build than the `.bin` | rebuild both with one `dasm` command |
-| `N lines of unknown length: occupancy is a lower bound` | a long line whose size could not be worked out, for example `ds SOME_EXPRESSION` followed by an `org` | use a number, or ignore: only the occupancy may be a few bytes low |
+| `N lines of unknown length: occupancy is a lower bound` | a long line whose size could not be worked out, for example `ds SOME_EXPRESSION` followed by an `org` | use a number; the bytes after it show as unknown |
 | fewer symbols than you expect | an equate such as `speed = $90` only counts when an instruction uses it as an address (`lda speed`), not when it is only used as `#speed`. Variables outside `$80`-`$FF` are not RAM | check how the variable is used |
 | `RAM touched 128/128` and every TIA register shows `writes 2` | the start-up routine clears all RAM and registers | normal. Read the heat map, `refs`, and the symbol counts instead |
 | `Stack: waiting for the first JSR` | no `JSR` has run since the stack pointer was set | normal in the first frame, and in programs that never call subroutines |
@@ -475,8 +527,13 @@ it started on. Time the CPU spends held by `WSYNC` is not counted as busy.
   different format and is not supported. With `ca65` you still get every
   runtime page.
 * The monitor is a window, so it needs `--video`.
-* Banked cartridges: ROM ranges use offsets inside the image, not
-  `bank:address`. `rorg` is understood.
+* Banks: F8, F6, F4 (with or without Superchip) are covered by tests. FA, E0
+  and 3F use the same pages, but were not tried with a real program.
+* A `rorg` whose value is a symbol or an expression is not followed: write a
+  number.
+* A table written as two `ds` lines is data only up to the second one, unless
+  that one has its own label.
+* The CPU and Timing pages do not say which bank an address belongs to.
 * The runtime pages cover what has run since power-on, and start again when the
   ROM is reloaded.
 * The keyboard separation between the monitor and the game depends on which
@@ -510,6 +567,6 @@ names, address decoding, access to the ROM image and the CPU) and call the
 observer hooks from that machine's bus.
 
 Run the tests with `make test`. They cover the listing parser (including
-truncated byte sequences), ROM occupancy, RAM overlaps, stack tracking, access
+truncated byte sequences), ROM classification, bank-switched cartridges, RAM overlaps, stack tracking, access
 counters, start and stop of the monitor, and identical execution with and
 without it.

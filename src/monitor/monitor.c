@@ -229,6 +229,7 @@ monitor_create (const MonitorTarget *target, const char *listing_path)
     return NULL;
 
   monitor->target = target;
+  monitor->rom_bank = -1;
   if (listing_path != NULL)
     snprintf (monitor->listing_path, sizeof monitor->listing_path, "%s",
               listing_path);
